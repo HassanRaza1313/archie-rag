@@ -263,6 +263,7 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | H6 Kubernetes | Helm chart with resource requests and limits, readiness probes, separate API and worker | Companies that deploy for customers expect it |
 | H7 Security policy and fuzzing | SECURITY.md (how to report), SBOM in releases, malformed-file tests on every reader | RAGFlow's CVE record is the top enterprise worry |
 | H8 Retry failed files | One click on Builds re-runs only the files that failed | Small, removes a common frustration |
+| D5 Test OCRia-nano-1 | Run LlamaIndex's OCRia-nano-1 (8.1M parameters, CPU, ONNX models run through LiteParse) side by side with today's readers (pdfium text with RapidOCR, and the Docling layout reader) on the ingestion benchmark (`bench/`) plus a set of real scans. Compare passages found first, text accuracy where the true text is known (character error rate), tables, reading order, seconds per page and memory on CPU, and install size. Adopt it only as an optional reader, and only if it wins clearly on Archie's own documents | Its model card claims better scores than Marker and Tesseract at a fraction of Docling's cost, but those scores are its own. Its licence allows free commercial use only below $2M revenue and $2M funding, and never in a product that competes with LlamaParse, so it can't be Archie's default or ship in the MIT image: at most an opt-in reader the owner installs and accepts |
 | F5 (extended) | Spreadsheets and CSVs also stored as real tables; numeric questions answered by a read-only, validated SQL query | Embedding rows of numbers is where table answers go wrong |
 
 **Left out, and why:**
@@ -281,4 +282,4 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 - Answer-style templates (comparison, table extractor): the presets and chunking templates cover them.
 
 **Order:** F3 groups and router (done); G1, G2 and G3 (done; they measure quality before connectors bring volume); F4 connectors
-with C4 and H2 (done); H1 and E1; G4, G5; F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.
+with C4 and H2 (done); H1 and E1; D5 the OCRia-nano-1 test (independent of the rest, so it can run any time); G4, G5; F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.
