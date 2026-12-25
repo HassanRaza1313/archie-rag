@@ -17,9 +17,9 @@ Fixes go into the latest release. Until 1.0, older minor versions are not patche
   optional memory cap. A file that crashes or hangs its reader fails on its own.
 - **Untrusted text:** passages that try to instruct the model are screened, and the model only ever reads. It has no
   tools that change anything. The SQL it may write runs read-only in a sandbox.
-- **Access:** three roles, scoped API keys, share links with a rate limit and daily cap. A new install without accounts
+- **Access:** three roles, passwords or single sign-on (OpenID Connect), scoped API keys, share links with a rate limit and daily cap. A new install without accounts
   is open to its own machine and private network only: add a person or set `RAG_API_KEY` before exposing it.
-- **Secrets** (provider keys, connector accounts) are encrypted at rest and never returned by the API.
+- **Secrets** (provider keys, connector accounts, sign-in services) are encrypted at rest and never returned by the API.
 - **Images** carry a list of their contents (SBOM) and build provenance:
   `docker buildx imagetools inspect ghcr.io/hassanraza1313/ragkit-api:latest --format '{{ json .SBOM }}'`. CI checks
   Python and JavaScript dependencies and the API image on every change.

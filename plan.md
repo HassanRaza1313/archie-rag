@@ -190,7 +190,8 @@ keeps a year), C5 (dependency scans in CI), plus the fixes listed in the Novembe
 **Done in phase A:** A1 (share link and website widget, chat-only and rate-limited per visitor), A3 (live model
 check in the setup assistant, with Archie's built-in search model when the usual one is missing), A4 (folder picker),
 A5 (HTTPS profile with automatic certificates), A2 (accounts: owners, editors and viewers, invitation links,
-server-side sessions, an audit log). Next for A2: single sign-on (OpenID Connect) for Google, Microsoft and Okta.
+server-side sessions, an audit log). Single sign-on
+(OpenID Connect: Google, Microsoft, Okta and others) followed. SCIM only if customers ask.
 
 | Phase | Item | Why |
 |---|---|---|
@@ -234,7 +235,7 @@ then B1 and B2, then E.
 | 11 | Python 3.10 reached end of life, and the patched filelock and Pillow no longer support it | Python 3.11+; filelock 4.2.9, Pillow 13 |
 | 12 | No dependency scanning | pip-audit and npm audit in CI, plus header and log-redaction smoke tests of the images |
 
-Still open: single sign-on. Prompt-injection screening for untrusted
+Prompt-injection screening for untrusted
 sources (C4) is done: hidden page text is never read, and wording aimed at an AI is flagged, and removed from
 websites.
 
@@ -282,4 +283,5 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 - Answer-style templates (comparison, table extractor): the presets and chunking templates cover them.
 
 **Order:** F3 groups and router (done); G1, G2 and G3 (done; they measure quality before connectors bring volume); F4 connectors
-with C4 and H2 (done); H1 and E1 (done); G4 and G5 (done); F5 with spreadsheet tables (done); H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.
+with C4 and H2 (done); H1 and E1 (done); G4 and G5 (done); F5 with spreadsheet tables (done); H3 to H8 (done); G6, B1 Postgres and
+SSO (done); then F6.

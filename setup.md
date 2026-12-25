@@ -221,6 +221,26 @@ hash), lasting 14 days. Sign-in is limited to 10 attempts a minute per address, 
 change history. A forgotten password: an owner makes a **New Password Link**. `RAG_API_KEY` keeps working as an
 owner-level key for scripts and monitoring, and must be supplied to create the first owner when it is set.
 
+#### Sign in with Google, Microsoft or Okta
+Under **People › Sign-in services**, choose **Add Service…**. Open Archie at the address people will use first: the
+dialog shows the redirect address to give the service, and it must match.
+
+| Service | Create | Archie needs |
+|---|---|---|
+| Google | Google Cloud › Google Auth Platform › Clients › Web application | Client ID and secret |
+| Microsoft | Entra admin center › App registrations, with a **Web** redirect address, then a client secret | Directory (tenant) ID, client ID and secret |
+| Okta | Applications › Create App Integration › OIDC › Web Application | Okta address, client ID and secret |
+| Other | Any OpenID Connect service with the authorization code flow | Its issuer address, client ID and secret |
+
+- Only people you added get in, matched by work email the first time and by the service's permanent ID from then on.
+  To let everyone at a company join as **Can ask**, list its email domain.
+- An email counts only when the service vouches for it: a confirmed address, a Google Workspace or Gmail address, or a
+  Microsoft sign-in name of your own directory (guests are refused).
+- Services need HTTPS for the redirect address, except on `localhost`.
+- Passwords keep working, so an owner can always get in. Archie doesn't hear when someone leaves the company: turn off
+  or remove them under People too.
+- After restoring a backup without its `secret.key`, remove the service and add it again.
+
 For anything else, owners make **API keys** in Preferences › API keys: each is limited to one chatbot or all of
 them, and to asking (like someone who can ask) or managing (like an editor; never people, keys or deleting). A key
 limited to one chatbot reaches only that chatbot's routes plus `/api/schema`, `/api/presets` and the system health

@@ -349,6 +349,11 @@ removed. Validation before a build only checks the account choice and the locati
   can't take the API down. A passage id only opens that passage's own pages, from the asking chatbot or one it
   searches, and only while the file still matches what was indexed. Shared links show passages, never pages.
 - API binds to 127.0.0.1; a non-loopback bind needs `RAG_API_KEY` (bearer auth on every route except health).
+- Single sign-on (`sso.py`): OpenID Connect authorization code flow with PKCE. State, nonce and verifier travel in an
+  encrypted, HttpOnly, 10-minute cookie, so any API process can finish a sign-in and only the browser that started it
+  can. ID tokens are checked for signature (public-key algorithms only), issuer, audience, expiry, nonce and `azp`.
+  Accounts bind to the service's subject (`sign_in_identities`); a reused email address never inherits an account.
+  Shared Microsoft directories (`common`) are refused, since any tenant could claim any address there.
 - Scoped API keys (H2): `rk_` plus 32 random bytes, stored as a SHA-256 hash with the first 10 characters for
   recognition; scope `ask` acts as a viewer and `manage` as an editor (never an owner), optionally limited to one
   chatbot, whose key then reaches only `/api/kbs/<id>…` and read-only system routes (`accounts.key_allows`). Only
@@ -438,6 +443,8 @@ shortcut: query embeddings, index builds and quality runs are not priced; add th
 | `POST /api/kbs/{id}/chat` (SSE: status, sources, token, verdict, done, error) | Chat |
 | `POST /api/kbs/{id}/share` `{enabled, reset}` | Turn the share link on or off, or replace it |
 | `GET /api/auth/me`, `POST /api/auth/owner`, `…/sign-in`, `…/sign-out`, `…/password`, `GET/POST /api/auth/invite/{token}` | Accounts: who is signed in, the first owner, sessions, invitations and password resets |
+| `GET /api/auth/sso`, `…/sso/{id}`, `…/sso/callback` | Single sign-on: the buttons to show, the redirect to a service, and the way back |
+| `GET/POST /api/sign-in-services`, `DELETE …/{id}` | Sign-in services (owners only); the client secret is never returned |
 | `GET/POST /api/users`, `PATCH/DELETE /api/users/{id}`, `POST /api/users/{id}/invite`, `GET /api/audit` | People and the change history (owners only) |
 | `GET/POST /api/keys` `{name, kb_id, scope}`, `DELETE /api/keys/{id}` | Scoped API keys (owners only); the key is returned once, on creation |
 | `GET /api/kbs/{id}/passages/{passage}/page?page=` | The original page as a PNG with the passage marked (viewers may; PDFs and images); only pages the passage is on |

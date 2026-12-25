@@ -325,7 +325,19 @@ export interface Me {
   role: Role | null;
   via: "account" | "key" | "open" | null;
   key_required: boolean;
-  user: { id: string; email: string; name: string } | null;
+  user: { id: string; email: string; name: string; has_password: boolean } | null;
+}
+
+export type SignInKind = "google" | "microsoft" | "okta" | "other";
+
+export interface SignInService {
+  id: string;
+  kind: SignInKind;
+  name: string;
+  issuer: string;
+  client_id: string;
+  /** People from these join without an invitation. */
+  domains: string[];
 }
 
 export interface Person {
@@ -536,6 +548,17 @@ export const api = {
   acceptInvite: (token: string, name: string, password: string) =>
     request<Me>(`/api/auth/invite/${encodeURIComponent(token)}`, json({ name, password })),
   changePassword: (current: string, next: string) => request<void>("/api/auth/password", json({ current, new: next })),
+  signInChoices: () => request<{ id: string; name: string }[]>("/api/auth/sso"),
+  signInServices: () => request<SignInService[]>("/api/sign-in-services"),
+  addSignInService: (body: {
+    kind: SignInKind;
+    address: string;
+    client_id: string;
+    client_secret: string;
+    app_url: string;
+    domains: string[];
+  }) => request<SignInService>("/api/sign-in-services", json(body)),
+  removeSignInService: (id: string) => request<void>(`/api/sign-in-services/${id}`, { method: "DELETE" }),
   people: () => request<Person[]>("/api/users"),
   addPerson: (email: string, role: Role) =>
     request<{ user: Person; invite_token: string }>("/api/users", json({ email, role })),

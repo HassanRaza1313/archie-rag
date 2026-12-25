@@ -163,6 +163,24 @@ CREATE TABLE IF NOT EXISTS sessions (
     expires_at REAL NOT NULL
 );
 -- Scoped API keys (H2): only a hash is kept; the key is shown once when it is made.
+-- Sign-in services (Google, Microsoft, Okta...) and who each of their people is here.
+CREATE TABLE IF NOT EXISTS sign_in_services (
+    id TEXT PRIMARY KEY,
+    kind TEXT NOT NULL,
+    issuer TEXT NOT NULL UNIQUE,
+    client_id TEXT NOT NULL,
+    secret TEXT NOT NULL,  -- encrypted (connections.encrypt)
+    app_url TEXT NOT NULL,
+    domains TEXT NOT NULL,  -- JSON: people from these join without an invitation
+    created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sign_in_identities (
+    service_id TEXT NOT NULL REFERENCES sign_in_services(id) ON DELETE CASCADE,
+    subject TEXT NOT NULL,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (service_id, subject),
+    UNIQUE (service_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS api_keys (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -233,7 +251,10 @@ ADDED_COLUMNS = (
     ("traces", "cost", "REAL"),  # US dollars, NULL when unpriced
 )
 
-USER_FIELDS = "id, email, name, role, disabled, created_at, password_hash IS NOT NULL AS joined, invite_expires"
+USER_FIELDS = (
+    "id, email, name, role, disabled, created_at, invite_expires, (password_hash IS NOT NULL OR EXISTS "
+    "(SELECT 1 FROM sign_in_identities i WHERE i.user_id = users.id)) AS joined"
+)
 
 TERMINAL_JOB_STATES = ("completed", "completed_with_errors", "failed", "cancelled")
 MEMORY_TTL_S = 12 * 3600  # a conversation forgets turns older than this
@@ -865,6 +886,37 @@ class Database:
         with self.transaction() as conn:
             conn.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
             conn.execute("INSERT INTO sessions VALUES (?, ?, ?)", (token_hash, user_id, expires_at))
+
+    def create_sign_in_service(
+        self, kind: str, issuer: str, client_id: str, secret: str, app_url: str, domains: list[str]
+    ) -> str:
+        service_id = "sso_" + uuid.uuid4().hex[:10]
+        self._run(
+            "INSERT INTO sign_in_services VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (service_id, kind, issuer, client_id, secret, app_url, json.dumps(domains), time.time()),
+        )
+        return service_id
+
+    def list_sign_in_services(self) -> list[dict[str, Any]]:
+        rows = self._all("SELECT * FROM sign_in_services ORDER BY created_at")
+        return [{**row, "domains": json.loads(row["domains"])} for row in rows]
+
+    def delete_sign_in_service(self, service_id: str) -> bool:
+        return self._run("DELETE FROM sign_in_services WHERE id = ?", (service_id,)) > 0
+
+    def user_by_identity(self, service_id: str, subject: str) -> dict[str, Any] | None:
+        return self._one(
+            f"SELECT {USER_FIELDS} FROM users WHERE id = "  # noqa: S608
+            "(SELECT user_id FROM sign_in_identities WHERE service_id = ? AND subject = ?)",
+            (service_id, subject),
+        )
+
+    def has_identity(self, service_id: str, user_id: str) -> bool:
+        query = "SELECT 1 AS n FROM sign_in_identities WHERE service_id = ? AND user_id = ?"
+        return self._one(query, (service_id, user_id)) is not None
+
+    def add_identity(self, service_id: str, subject: str, user_id: str) -> None:
+        self._run("INSERT INTO sign_in_identities VALUES (?, ?, ?)", (service_id, subject, user_id))
 
     def create_api_key(
         self, name: str, token_hash: str, prefix: str, kb_id: str | None, scope: str, created_by: str

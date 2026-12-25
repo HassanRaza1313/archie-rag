@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - A new version copies the database aside before changing it (`before-upgrade/` in the state folder).
 - Compare Answers: from Activity, ask a past question again on two settings versions or models and read the answers side
   by side, with their time and cost.
+- Single sign-on with Google, Microsoft, Okta or any OpenID Connect service, set up by an owner under People. People
+  you added get in with their work account; you can also let a whole email domain join.
 - PostgreSQL for the app's state (`RAG_DATABASE_URL`), so Archie can run on several machines. A backup restores onto
   either database, which is also how to move between them.
 - A Helm chart for Kubernetes, tested on a real cluster on every change (setup.md §4).
