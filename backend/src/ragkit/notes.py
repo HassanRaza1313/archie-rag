@@ -91,6 +91,10 @@ NOTES: dict[str, dict[str, str]] = {
         "true": "Adds questions each passage answers, so different wording still finds it. A model call per passage.",
         "false": "Faster, cheaper builds.",
     },
+    "enrichment.documents": {
+        "true": "People can ask what a document is about, and look in one kind only. One model call per document.",
+        "false": "No model calls. Documents have no summary, and questions can be limited to folders only.",
+    },
     "enrichment.keywords": {
         "true": "Adds keywords and synonyms, which helps keyword search. A model call per passage.",
         "false": "Faster, cheaper builds.",
