@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import threading
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -21,6 +22,11 @@ BATCH = 16
 _CITATION = re.compile(r"\[\s*(S\d+(?:\s*[,;]\s*S\d+)*)\s*\]")
 _LEADING_CITATIONS = re.compile(r"^(?:\s*\[\s*S\d+(?:\s*[,;]\s*S\d+)*\s*\])+")
 _MARKUP = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+|[*_`#]+")
+_LEAD_IN = re.compile(
+    r"^(?:according to|based on|as (?:stated|described|mentioned) in) (?:the )?([^,]{2,120}?)\s*, *", re.I
+)
+_ANY_SOURCE = re.compile(r"(?:(?:provided|given|cited|first|second) )?(?:sources?|documents?|passages?|text|context)")
+_WORDS = re.compile(r"\w+")
 _DONT_KNOW = re.compile(r"\b(do not|don't|cannot|can't) (know|find|answer)\b", re.IGNORECASE)
 
 
@@ -73,6 +79,24 @@ def hypothesis(sentence: str) -> str:
     return " ".join(_MARKUP.sub("", _CITATION.sub("", sentence)).split())
 
 
+def _plain(text: str) -> str:
+    return " ".join(_WORDS.findall(text.casefold().replace("_", " ")))
+
+
+def without_lead_in(text: str, names: Collection[str]) -> str:
+    """ "According to the travel policy, trips need approval" → "trips need approval", if the source has that name.
+
+    The passage rarely repeats its own title, so the model would call a true sentence unbacked. Any other lead-in
+    ("According to Dr. Smith, …") is part of what is claimed and stays."""
+    lead = _LEAD_IN.match(text)
+    if not lead:
+        return text
+    named = _plain(lead.group(1))
+    if _ANY_SOURCE.fullmatch(named) or named in {_plain(name) for name in names if name}:
+        return text[lead.end() :]
+    return text
+
+
 def windows(passage: str) -> list[str]:
     tokens = passage.split()
     if len(tokens) <= WINDOW_WORDS:
@@ -81,14 +105,17 @@ def windows(passage: str) -> list[str]:
     return [" ".join(tokens[start : start + WINDOW_WORDS]) for start in starts]
 
 
-def check(model: Entailment, claims: list[Claim], passages: list[str]) -> list[Claim]:
-    """Score each claim by its best-supporting window among the passages it cites."""
+def check(
+    model: Entailment, claims: list[Claim], passages: list[str], names: Sequence[Collection[str]] = ()
+) -> list[Claim]:
+    """Score each claim by its best-supporting window among the passages it cites; ``names`` are each one's titles."""
     pairs: list[tuple[str, str]] = []
     owners: list[int] = []
     for index, claim in enumerate(claims):
         for label in claim.labels:
+            stated = without_lead_in(hypothesis(claim.text), names[label - 1] if names else ())
             for window in windows(passages[label - 1]):
-                pairs.append((window, hypothesis(claim.text)))
+                pairs.append((window, stated))
                 owners.append(index)
     scores: list[float] = []
     for start in range(0, len(pairs), BATCH):

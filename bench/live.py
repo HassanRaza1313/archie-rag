@@ -135,6 +135,7 @@ class Archie:
         return {
             "answer": answer.strip(),
             "outcome": "error" if done is None or failed else done["outcome"],
+            "verified": (done or {}).get("verify"),
             "error": (done or {}).get("message") if failed else None,
             "first": first,
             "total": time.perf_counter() - started,
@@ -142,7 +143,7 @@ class Archie:
 
 
 async def check_answers(archie: Archie, kb: str, minimum: float) -> bool:
-    correct = 0
+    correct = doubted = 0
     for question, expected in QUESTIONS:
         reply = await archie.ask(kb, question)
         if expected is None:
@@ -150,12 +151,14 @@ async def check_answers(archie: Archie, kb: str, minimum: float) -> bool:
         else:
             good = reply["outcome"] == "answered" and bool(re.search(expected, reply["answer"], re.IGNORECASE))
         correct += good
+        doubted += good and reply["verified"] == "fail"
         shown = " ".join((reply["error"] or reply["answer"]).split())[:160]
         print(
-            f"{'ok  ' if good else 'MISS'} {reply['total']:5.1f} s  {question}\n       {reply['outcome']}: {shown}",
+            f"{'ok  ' if good else 'MISS'} {reply['total']:5.1f} s  {question}\n"
+            f"       {reply['outcome']}, check: {reply['verified']}: {shown}",
             flush=True,
         )
-    print(f"{correct} of {len(QUESTIONS)} right")
+    print(f"{correct} of {len(QUESTIONS)} right; {doubted} of them wrongly marked as unverified")
     return correct / len(QUESTIONS) >= minimum
 
 
