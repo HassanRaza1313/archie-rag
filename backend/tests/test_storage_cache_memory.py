@@ -35,7 +35,7 @@ def test_kb_versions_and_activation(db: Database) -> None:
 
 def test_duplicate_kb_name_fails(db: Database) -> None:
     db.create_kb("books", KnowledgeBaseConfig())
-    with pytest.raises(Exception, match="UNIQUE"):
+    with pytest.raises(Exception, match=r"(?i)unique"):
         db.create_kb("books", KnowledgeBaseConfig())
 
 
