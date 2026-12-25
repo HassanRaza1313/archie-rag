@@ -204,6 +204,12 @@ def format_sources(sources: list[Candidate], redactor: Redactor | None) -> str:
     return "\n\n".join(blocks)
 
 
+def source_names(payload: dict[str, Any]) -> list[str]:
+    """What an answer may call this source: its title, and its file name with or without the ending."""
+    file = str(payload.get("file_name") or "")
+    return [str(payload.get("title") or ""), file, file.rpartition(".")[0]]
+
+
 def format_profile(profile: dict[str, str]) -> str:
     items = [f"{key}: {value}" for key, value in profile.items() if value]
     return f"\nAbout the user (personalise tone, not facts): {'; '.join(items)}\n" if items else ""
@@ -867,9 +873,9 @@ class Agent:
             return [], *verify_citations(answer, len(passages))
         try:
             model = await asyncio.to_thread(self.providers.claim_checker)
-            checked = await asyncio.to_thread(
-                claims.check, model, claims.claims_of(answer, len(passages)), [p.text for p in passages]
-            )
+            stated = claims.claims_of(answer, len(passages))
+            names = [source_names(p.payload) for p in passages]
+            checked = await asyncio.to_thread(claims.check, model, stated, [p.text for p in passages], names)
         except Exception as exc:
             trace.decide(f"claim check unavailable, checked citations instead ({type(exc).__name__})")
             logger.warning("claim check unavailable: %s", exc)

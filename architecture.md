@@ -520,6 +520,7 @@ Older links (`/health`, `/kb/:id/setup`, `/builds`, `/evaluate`, `/activity`, `/
 | Full build of two books (245 pages, 364 chunks, fake embeddings) | 21 s |
 | Reranking 30 chunks of ~400 tokens | MiniLM-L-6: 2.0 s · bge-reranker-base: 14.4 s |
 | Reranker discrimination (relevant / irrelevant) | MiniLM 0.965 / 0.000 · bge 0.979 / 0.000 |
+| Load, 4 cores, 1,000 documents, default settings | 1 person: first word after 1.1 s; limit about 69 answers a minute (setup.md) |
 | UI bundle | 130 KB gzipped |
 | Ingestion benchmark (`bench/`, 9 hard documents, 30 questions) | passage found first: 63 % with the original pipeline, 96 % with the new defaults (setup.md) |
 

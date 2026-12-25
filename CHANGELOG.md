@@ -4,6 +4,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 
 ## Unreleased
 
+- Fixed: correct answers that began "According to the …" could be marked as unverified.
+- Published load figures and a script to measure your own server (`bench/live.py`).
 - An OpenAI-compatible endpoint (`/v1`): every chatbot is a model that chat apps and OpenAI clients can use.
 - Counts, totals and rankings are calculated from spreadsheets (.xlsx, .csv, .tsv) and record fields (Jira, Notion,
   databases and other connectors) by a read-only query, cited and shown with the answer. Turn it off under Settings ›

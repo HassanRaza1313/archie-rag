@@ -169,6 +169,34 @@ serves chats on its own CPU core; conversation memory and rate limits live in th
 and the `ui` proxy spreads requests over them (restart `ui` after changing the count). With the `observability`
 profile, Prometheus scrapes each one. This scales one machine.
 
+### How many people it can serve
+Measured on GitHub's standard runner (4 processor cores, 16 GB, no graphics card) with 1,000 documents, default
+settings, and a stand-in model that starts after 0.3 s and writes 50 words a second. Everyone asks again the moment they
+have their answer, which real people don't:
+
+| People asking non-stop | Answers per minute | First word, typical | First word, slowest 5% | Failed |
+|---|---|---|---|---|
+| 1 | 39 | 1.1 s | 1.7 s | 0 |
+| 8 | 67 | 5.6 s | 7.4 s | 0 |
+| 32 | 69 | 18.4 s | 26.4 s | 0 |
+
+So such a machine gives about 65 answers a minute, enough for some 60 people who each ask once a minute. Past that
+people wait longer; nothing fails. Nearly all the work is ranking passages, so to serve more:
+
+- add processor cores, or more API processes or machines (above and below);
+- lower **Settings › Retrieval › Candidates**: half the candidates is about half the ranking work;
+- keep the answer cache on. It was off for this test.
+
+Your model server adds its own limit, usually the lower one. Measure both together on your own machine:
+
+```
+cd backend
+uv run python ../bench/live.py load --model qwen3.5:9b --users 1,4,16
+```
+
+`live.py ask` checks the answers instead: a small real model (Qwen 3.5 2B on Ollama, no graphics card) gets 10 of 10
+right on the sample documents, two of them questions it must decline. Both run every week on GitHub (`measured`).
+
 ### Several machines (PostgreSQL)
 Archie keeps its state in one SQLite file, which only one machine can use safely. To run it on several, give them:
 

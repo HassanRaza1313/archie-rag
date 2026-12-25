@@ -147,7 +147,7 @@ Stretch (after M9): DOCX/HTML parsers, more data sources (S3, Confluence, ShareP
 | M6 API | Done | REST + SSE, API key, limits, filter allowlist, upload checks |
 | M7 Frontend | Done | Five screens, responsive, light/dark; verified in a browser end to end |
 | M8 Containers & scripts | Built, not run here | No Docker on the build machine; CI builds and smoke-tests the images |
-| M9 Docs & hardening | Partly | Docs and browser journey tests done; still open: a load test, a real-Ollama end-to-end run, OTLP exporter |
+| M9 Docs & hardening | Partly | Docs and browser journey tests done; a load test and a real-Ollama run every week too (`measured.yml`) |
 
 Built since these milestones, and part of 0.1.0: phase A, the security and scale cycles (§10), and F1 to F4, G1 to
 G3 and H2 (§11). Tests, lint, format and type checks run in CI on every push.
@@ -181,7 +181,7 @@ follow F4. The order was refined by the ideas review in §11.
 **Done in the scale cycle:** B1 for one machine (conversation memory and rate limits in the database, so several
 API processes serve together: `RAG_API_REPLICAS`; database work, cache lookups and password checks off the event
 loop), B2 (shared per-visitor limits plus a daily ceiling per shared chatbot), B4 (`rag backup` and `rag restore`;
-missing indexes rebuild). PostgreSQL for several machines is done too (`postgres.py`). Next: B3 load test.
+missing indexes rebuild). PostgreSQL for several machines is done too (`postgres.py`). B3 is done: setup.md has the figures.
 
 **Done in the security cycle:** D1, D2, D3 (images, audio and video, CSV, JSON, email, EPUB, OpenDocument),
 D4 (every reader in published images), C2 (deleting a chatbot erases its enrichment results; the change history
@@ -202,7 +202,7 @@ server-side sessions, an audit log). Single sign-on
 | | A5 HTTPS by default (Caddy profile, automatic certificates), `rag deploy --domain` | Plain HTTP today |
 | B Holds under load | B1 Optional Postgres state store, memory in the database, database calls off the event loop | SQLite and in-process memory limit Archie to one API process |
 | | B2 Rate limits and quotas per key and per chatbot | None today |
-| | B3 Published load test (sizing guide per model server) | Scale claims need numbers |
+| | B3 Published load test (done: setup.md, `bench/live.py` measures any model server) | Scale claims need numbers |
 | | B4 Backup and restore (`rag backup`) | No recovery path today |
 | C Security and privacy | C1 Hashed, rotatable keys stored in the database | Keys live in environment variables |
 | | C2 Retention and erasure: question storage off, redacted or full per chatbot; export; delete purges everything | GDPR erasure and minimisation |

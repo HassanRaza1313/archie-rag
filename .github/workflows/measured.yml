@@ -11,6 +11,7 @@ on:
       - bench/stand_in_model.py
       - .github/workflows/measured.yml
       - backend/src/ragkit/agent.py
+      - backend/src/ragkit/claims.py
       - backend/src/ragkit/providers.py
       - backend/src/ragkit/retrieval.py
 
@@ -50,6 +51,11 @@ jobs:
           for model in qwen3.5:2b nomic-embed-text; do
             curl -fsS --retry 3 http://127.0.0.1:11434/api/pull -d "{\"model\": \"$model\", \"stream\": false}"
           done
+      - name: The claim checker tells true sentences from false ones
+        working-directory: backend
+        run: uv run --frozen pytest -q --no-cov tests/test_claims.py -k real_model
+        env:
+          RAG_TEST_MODELS: ${{ runner.temp }}/models
       - name: Start Archie
         working-directory: backend
         run: |
