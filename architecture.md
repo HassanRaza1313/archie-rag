@@ -61,6 +61,8 @@ backend/src/ragkit/
   telemetry.py    request traces, one-line request logs, JSON logging
   jobs.py         build pipeline and worker loop
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
+  pages.py        the original page behind a passage, marked; document dates
+  isolation.py    memory cap and stop button for child processes that read untrusted files
   gateway.py      chatbots for other software: OpenAI-compatible endpoint and MCP server
   api.py          HTTP API + SSE + static UI
   cli.py          ragkit serve | worker | kb | eval | backup | restore | doctor
@@ -333,6 +335,9 @@ removed. Validation before a build only checks the account choice and the locati
 
 ## 7. Security and privacy
 
+- Original pages are drawn in a child process with the parser's memory cap and a 30-second limit, so a hostile file
+  can't take the API down. A passage id only opens that passage's own pages, from the asking chatbot or one it
+  searches, and only while the file still matches what was indexed. Shared links show passages, never pages.
 - API binds to 127.0.0.1; a non-loopback bind needs `RAG_API_KEY` (bearer auth on every route except health).
 - Scoped API keys (H2): `rk_` plus 32 random bytes, stored as a SHA-256 hash with the first 10 characters for
   recognition; scope `ask` acts as a viewer and `manage` as an editor (never an owner), optionally limited to one
@@ -416,6 +421,7 @@ exporter can be added without touching call sites.
 | `GET /api/auth/me`, `POST /api/auth/owner`, `…/sign-in`, `…/sign-out`, `…/password`, `GET/POST /api/auth/invite/{token}` | Accounts: who is signed in, the first owner, sessions, invitations and password resets |
 | `GET/POST /api/users`, `PATCH/DELETE /api/users/{id}`, `POST /api/users/{id}/invite`, `GET /api/audit` | People and the change history (owners only) |
 | `GET/POST /api/keys` `{name, kb_id, scope}`, `DELETE /api/keys/{id}` | Scoped API keys (owners only); the key is returned once, on creation |
+| `GET /api/kbs/{id}/passages/{passage}/page?page=` | The original page as a PNG with the passage marked (viewers may; PDFs and images); only pages the passage is on |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible: chatbots as models, streaming or not; the full `done` event comes along as `archie` |
 | `POST /mcp` | MCP server (streamable HTTP, stateless): tools `list_chatbots`, `ask`, `search` |
 | `GET/POST /api/source-accounts`, `DELETE /api/source-accounts/{id}` | Connector accounts: owners add (checked live) and remove; editors list |

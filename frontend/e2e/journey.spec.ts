@@ -12,6 +12,9 @@ async function ask(page: Page, question: string) {
   await page.getByRole("button", { name: "Ask", exact: true }).click();
 }
 
+/** The answer in the conversation, not its copy announced to screen readers. */
+const answer = (page: Page) => page.getByRole("list").getByText(/According to the documents/);
+
 async function openPreferences(page: Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Preferences" }).click();
@@ -38,17 +41,31 @@ test("a first-timer creates a chatbot from the sample folder and it builds", asy
 test("an answer shows its source, and the source shows the passage", async ({ page }) => {
   await page.goto(chatbot);
   await ask(page, QUESTION);
-  await expect(page.getByText(/According to the documents/)).toBeVisible();
+  await expect(answer(page)).toBeVisible();
   await page.getByRole("button", { name: "Show source S1" }).click();
   const source = page.getByRole("dialog").filter({ hasText: "home-composting-guide.md" });
   await expect(source.getByText(/browns/i).first()).toBeVisible();
+});
+
+test("a source opens on its original page, marked, and warns that it is old", async ({ page }) => {
+  await page.goto(chatbot);
+  await ask(page, "When are refunds paid after a return arrives at the warehouse?");
+  await page.getByRole("button", { name: "Show source S1" }).click();
+  const source = page.getByRole("dialog").filter({ hasText: "store-policy.pdf" });
+  await expect(source.getByText(/2019.*check it still applies/)).toBeVisible();
+  await source.getByRole("radio", { name: "Original Page" }).click();
+  const drawn = source.getByRole("img", { name: "Page 1 of store-policy.pdf" });
+  await expect(drawn).toBeVisible();
+  expect(await drawn.evaluate((image: HTMLImageElement) => image.naturalHeight)).toBeGreaterThan(1000);
+  await expect(source.getByText(/couldn't be marked/)).toHaveCount(0);
+  await page.screenshot({ path: "test-results/original-page.png" });
 });
 
 test("a question the documents can't answer is declined, not guessed", async ({ page }) => {
   await page.goto(chatbot);
   await ask(page, "Who won the 1998 football world cup?");
   await expect(page.getByRole("region", { name: "Closest passages" })).toBeVisible();
-  await expect(page.getByText(/According to the documents/)).toHaveCount(0);
+  await expect(answer(page)).toHaveCount(0);
 });
 
 test("a visitor with the share link can ask, and nothing else", async ({ page, browser }) => {
@@ -62,7 +79,7 @@ test("a visitor with the share link can ask, and nothing else", async ({ page, b
   const visitor = await (await browser.newContext()).newPage();
   await visitor.goto(shareLink);
   await ask(visitor, QUESTION);
-  await expect(visitor.getByText(/According to the documents/)).toBeVisible();
+  await expect(answer(visitor)).toBeVisible();
   await expect(visitor.getByRole("link", { name: "Activity" })).toHaveCount(0);
 });
 

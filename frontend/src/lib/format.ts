@@ -39,6 +39,11 @@ export function pages(start: number | null | undefined, end: number | null | und
   return end && end !== start ? `pp. ${start}–${end}` : `p. ${start}`;
 }
 
+/** A plain date like "3 March 2024" from "2024-03-03", the same in every time zone. */
+export function longDate(iso: string): string {
+  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { dateStyle: "long", timeZone: "UTC" });
+}
+
 export function humanize(key: string): string {
   return key.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }

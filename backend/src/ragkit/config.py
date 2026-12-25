@@ -295,6 +295,9 @@ class ContextConfig(BaseModel):
         "Search small chunks, then give the model more around each hit. neighbors: the chunk before and after. "
         "section: the whole section (within the token budget).",
     )
+    old_after_months: int = option(
+        24, "Old after (months)", "Sources last changed longer ago are marked as old. 0 = never.", ge=0, le=600
+    )
 
 
 class AgentConfig(BaseModel):

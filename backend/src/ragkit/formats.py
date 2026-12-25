@@ -29,7 +29,7 @@ _ROWS_PER_TABLE = 50  # each table block repeats the header, so every passage of
 _SECONDS_PER_SECTION = 120  # a timestamp heading every two minutes of speech: citations say where to listen
 
 
-def _xml(data: bytes) -> ElementTree.Element:
+def parse_xml(data: bytes) -> ElementTree.Element:
     """Parse XML from a document. Expat 2.4.1+ (Python 3.11+) stops entity-expansion bombs, and ElementTree never
     fetches external entities, so the standard parser is safe here."""
     assert expat.version_info >= (2, 4, 1), "this Python's expat cannot stop entity-expansion attacks"
@@ -124,9 +124,9 @@ def parse_email(path: Path, config: ParsingConfig) -> ParsedDocument:
 def parse_epub(path: Path, config: ParsingConfig) -> ParsedDocument:
     """Chapters in reading order (the package's spine), each read by the HTML reader."""
     with _open_zip(path) as archive:
-        container = _xml(archive.read("META-INF/container.xml"))
+        container = parse_xml(archive.read("META-INF/container.xml"))
         package_path = next(el.get("full-path") for el in container.iter() if el.tag.endswith("rootfile"))
-        package = _xml(archive.read(str(package_path)))
+        package = parse_xml(archive.read(str(package_path)))
         base = PurePosixPath(str(package_path)).parent
         manifest = {el.get("id"): el.get("href") for el in package.iter() if el.tag.endswith("}item")}
         spine = [manifest.get(el.get("idref")) for el in package.iter() if el.tag.endswith("itemref")]
@@ -146,7 +146,7 @@ _ODF_DRAW = "{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}"
 def parse_opendocument(path: Path, config: ParsingConfig) -> ParsedDocument:
     """Writer headings and paragraphs, Calc sheets as tables, Impress slides as pages."""
     with _open_zip(path) as archive:
-        root = _xml(archive.read("content.xml"))
+        root = parse_xml(archive.read("content.xml"))
     blocks: list[Block] = []
     slide = 0
 

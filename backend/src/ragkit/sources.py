@@ -36,12 +36,31 @@ class DocumentRef:
     size: int
     fields: dict[str, Any] = field(default_factory=dict, compare=False)  # structured data from a connector
 
+    dated_by_copy: bool = field(default=False, compare=False)  # an upload: its file time is when it was uploaded
+
     def content_hash(self) -> str:
-        digest = hashlib.sha256()
-        with self.path.open("rb") as handle:
-            for block in iter(lambda: handle.read(1 << 20), b""):
-                digest.update(block)
-        return digest.hexdigest()
+        return file_hash(self.path)
+
+
+def file_hash(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def original_file(config: SourceConfig, settings: Settings, kb_id: str, payload: dict[str, Any]) -> Path:
+    """The file an indexed passage was read from, still inside the folder its source may read."""
+    if stored := payload.get("stored_as"):
+        root = (settings.state_dir / ("web" if config.type == "website" else "sources") / kb_id).resolve()
+        path = (root / str(stored)).resolve()
+    else:
+        root = resolve_root(config, settings, kb_id)
+        path = (root / str(payload.get("document_uri"))).resolve()
+    if root not in path.parents or not path.is_file():
+        raise SourceError("the original document is no longer there")
+    return path
 
 
 def resolve_root(config: SourceConfig, settings: Settings, kb_id: str) -> Path:
@@ -71,7 +90,7 @@ def discover_folder(root: Path, config: SourceConfig) -> Iterator[DocumentRef]:
             continue
         if any(fnmatch.fnmatch(uri, pattern) for pattern in config.exclude):
             continue
-        yield DocumentRef(uri=uri, path=path, size=path.stat().st_size)
+        yield DocumentRef(uri, path, path.stat().st_size, dated_by_copy=config.type == "uploads")
 
 
 def count_files(folder: Path, limit: int = 1000) -> int:

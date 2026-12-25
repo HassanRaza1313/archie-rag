@@ -17,7 +17,6 @@ import contextlib
 import hashlib
 import logging
 import os
-import sys
 import time
 from collections import Counter, deque
 from collections.abc import AsyncIterator
@@ -33,6 +32,8 @@ from ragkit.evaluation import rerun
 from ragkit.formats import MEDIA_TYPES
 from ragkit.index import VectorIndex, collection_name, point_id
 from ragkit.injection import looks_like_instructions, strip_instructions
+from ragkit.isolation import limit_memory, terminate
+from ragkit.pages import document_date
 from ragkit.parsing import ParsedDocument, parse_document
 from ragkit.privacy import Redactor
 from ragkit.providers import ProviderRegistry
@@ -93,23 +94,6 @@ class _StageTracker:
         if detail is not None:
             fields["detail"] = detail
         self.db.update_stage(self.job_id, stage, **fields)
-
-
-def _limit_memory(megabytes: int) -> None:
-    """Process-pool initializer: cap the parser's address space so a runaway file cannot exhaust the host."""
-    if megabytes and sys.platform != "win32":
-        import resource
-
-        limit = megabytes * 1024 * 1024
-        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
-
-
-def _terminate(pool: Any) -> None:
-    # shortcut: ProcessPoolExecutor has no public way to stop a running task; kill its workers directly.
-    for process in list(getattr(pool, "_processes", {}).values()):
-        process.terminate()
-    with contextlib.suppress(Exception):
-        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _retrieve(future: asyncio.Future[Any]) -> None:
@@ -364,7 +348,7 @@ class Builder:
                 return
             workers = 1 if alone else min(self.parse_workers, len(queue))
             pool = ProcessPoolExecutor(
-                max_workers=workers, initializer=_limit_memory, initargs=(self.settings.parse_memory_mb,)
+                max_workers=workers, initializer=limit_memory, initargs=(self.settings.parse_memory_mb,)
             )
             running: dict[asyncio.Future[Any], tuple[DocumentRef, float]] = {}
             try:
@@ -386,7 +370,7 @@ class Builder:
                         yield ref, None, f"parsing took longer than {limit(ref):.0f} s, so this file was skipped"
                         queue.extendleft(reversed([other for other, _ in running.values()]))
                         running.clear()
-                        _terminate(pool)
+                        terminate(pool)
                         break
                     crashed = False
                     for future in done:
@@ -411,7 +395,7 @@ class Builder:
                             suspects.add(ref.uri)
                             queue.appendleft(ref)
                         running.clear()
-                        _terminate(pool)
+                        terminate(pool)
                         break
             finally:
                 for future in running:
@@ -535,6 +519,10 @@ class Builder:
             "ingested_at": time.time(),
             "text": chunk.text,
         }
+        if "://" in ref.uri:
+            payload["stored_as"] = ref.path.name  # the local copy, to show the original page later
+        if date := document_date(ref, parsed):
+            payload["document_date"] = date
         if ref.fields:  # a connector's structured data: filterable as fields.<name>
             payload["fields"] = ref.fields
         if chunk.flagged:

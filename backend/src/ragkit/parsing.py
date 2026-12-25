@@ -47,6 +47,7 @@ class ParsedDocument:
     warnings: list[str] = field(default_factory=list)
     reader: str = "fast"
     file_type: str = ""
+    date: str | None = None  # when the author last changed it, as the file itself records it
     layout_hints: list[str] = field(default_factory=list)  # why the fast reader may have misread this document
 
 
@@ -71,8 +72,11 @@ LAYOUT_ONLY = {".docx", ".pptx", ".xlsx"}
 
 
 def parse_document(path: Path, config: ParsingConfig) -> ParsedDocument:
+    from ragkit.pages import embedded_date  # pages builds on the readers, so it loads on first use
+
     document = _read(path, config)
     document.file_type = path.suffix.lower()
+    document.date = embedded_date(path)
     return document
 
 

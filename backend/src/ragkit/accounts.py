@@ -25,6 +25,7 @@ _SCRYPT = {"n": 2**14, "r": 8, "p": 1}
 _VIEWER = re.compile(
     r"GET /api/kbs(/[^/]+(/suggestions)?)?"
     r"|POST /api/kbs/[^/]+/(chat|feedback)"
+    r"|GET /api/kbs/[^/]+/passages/[^/]+/page"
     r"|DELETE /api/kbs/[^/]+/sessions/[^/]+"
     r"|GET /api/system/(health|ready|capabilities)"
     r"|GET /v1/models|POST /v1/chat/completions|[A-Z]+ /mcp"

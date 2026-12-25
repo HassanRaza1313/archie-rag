@@ -21,6 +21,7 @@ import re
 import time
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ragkit import claims
@@ -57,6 +58,9 @@ DECOMPOSE_PROMPT = """Split the question into at most 3 self-contained sub-quest
 If it is a single question, repeat it unchanged.
 
 Question: {question}"""
+
+NEWER_WINS = """(End of sources. Where they contradict each other, answer from the most recently changed one, and \
+mention that an older source says otherwise.)"""
 
 JUDGE_PROMPT = """Do the sources support the answer? Reply with JSON only:
 {{"verdict": "supported" | "partially_supported" | "unsupported"}}
@@ -139,13 +143,23 @@ def support_of(checked: list[claims.Claim]) -> float | None:
     return round(sum(c.support >= claims.SUPPORTED for c in checked) / len(checked), 3) if checked else None
 
 
-def source_label(index: int, candidate: Candidate) -> dict[str, Any]:
+def old_before(config: KnowledgeBaseConfig) -> str:
+    """The date before which a source counts as old; empty when the chatbot marks none."""
+    months = config.context.old_after_months
+    return (datetime.now(UTC) - timedelta(days=30.44 * months)).date().isoformat() if months else ""
+
+
+def source_label(index: int, candidate: Candidate, old: str = "") -> dict[str, Any]:
     payload = candidate.payload
+    date = payload.get("document_date")
     return {
         "label": f"S{index}",
         "chunk_id": candidate.id,
         "group": payload.get("group"),
         "file": payload.get("file_name"),
+        "file_type": payload.get("file_type"),
+        "date": date,
+        "old": bool(date and date < old),
         "document_uri": payload.get("document_uri"),
         "section": payload.get("section") or None,
         "page_start": payload.get("page_start"),
@@ -158,6 +172,7 @@ def source_label(index: int, candidate: Candidate) -> dict[str, Any]:
 
 def format_sources(sources: list[Candidate], redactor: Redactor | None) -> str:
     blocks = []
+    dates = set()
     for index, candidate in enumerate(sources, start=1):
         payload = candidate.payload
         parts = (payload.get("group"), payload.get("file_name"), payload.get("section"))
@@ -167,8 +182,13 @@ def format_sources(sources: list[Candidate], redactor: Redactor | None) -> str:
             where += f" (pp. {pages}-{payload['page_end']})"
         elif pages:
             where += f" (p. {pages})"
+        if date := payload.get("document_date"):
+            where += f", last changed {date}"
+            dates.add(date)
         text = redactor.redact(candidate.text) if redactor else candidate.text
         blocks.append(f"[S{index}] {where}\n{text}")
+    if len(dates) > 1:
+        blocks.append(NEWER_WINS)
     return "\n\n".join(blocks)
 
 
@@ -281,7 +301,7 @@ class Agent:
         reranker = await self._reranker(config, trace)
         candidates = config.retrieval.candidates
         result = await self._retrieve_all([query], vectors, targets, config, reranker, None, candidates)
-        return [source_label(i, c) for i, c in enumerate(result.selected, start=1)]
+        return [source_label(i, c, old_before(config)) for i, c in enumerate(result.selected, start=1)]
 
     def _targets(self, kb: dict[str, Any], config: KnowledgeBaseConfig, trace: Trace) -> list[Target]:
         targets = []
@@ -452,7 +472,10 @@ class Agent:
         if not result.selected or result.confidence < config.agent.confidence_threshold:
             trace.outcome = "abstained"
             trace.decide("abstained: " + ("no relevant chunks" if not result.selected else "low confidence"))
-            closest = [source_label(i, c) | {"closest": True} for i, c in enumerate(result.ranked[:3], start=1)]
+            closest = [
+                source_label(i, c, old_before(config)) | {"closest": True}
+                for i, c in enumerate(result.ranked[:3], start=1)
+            ]
             answer = config.agent.abstain_message
             yield {"type": "sources", "sources": closest}
             yield {"type": "token", "text": answer}
@@ -466,7 +489,7 @@ class Agent:
             }
             return
 
-        sources = [source_label(i, c) for i, c in enumerate(result.selected, start=1)]
+        sources = [source_label(i, c, old_before(config)) for i, c in enumerate(result.selected, start=1)]
         yield {"type": "sources", "sources": sources}
         redact_prompt = config.privacy.redact_prompt == "always" or (
             config.privacy.redact_prompt == "auto" and llm.is_remote

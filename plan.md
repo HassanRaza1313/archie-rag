@@ -253,8 +253,8 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | G1 Claim check (done) | Split each answer into cited sentences; a small local entailment (NLI) model checks each against its passage; unsupported sentences are flagged or removed; a support score per answer | The strongest anti-hallucination step, local and cheap; today's check is whole-answer (citations exist, or one LLM call) |
 | G2 Feedback and gaps (done) | Thumbs up/down on answers (shared pages too); Health lists the most asked unanswered questions, which show what the documents lack | Cheap, and tells owners what to add |
 | G3 Golden set drafted for you (done) | Draft questions from the documents (enrichment already writes them), people keep or edit them; the set re-runs when settings are saved and shows what got better or worse | Turns F2's notes into measured results; removes the hardest step of evaluation |
-| G4 Show in document | A citation opens the original page with the passage highlighted (positions from the PDF text layer or the layout reader) | The most trusted way to show evidence |
-| G5 Source dates | Citations show each document's date; old ones are marked; a newer conflicting source is preferred and noted | Stale policies are a common wrong answer |
+| G4 Show in document (done) | A citation opens the original page with the passage highlighted (positions from the PDF text layer or the layout reader) | The most trusted way to show evidence |
+| G5 Source dates (done) | Citations show each document's date; old ones are marked; a newer conflicting source is preferred and noted | Stale policies are a common wrong answer |
 | G6 Replay | Re-ask a past question on another settings version or model and compare side by side | Pairs with changing components on the go |
 | H1 OpenAI-compatible endpoint (done) | `/v1/chat/completions` per chatbot with a scoped key, so Open WebUI, Slack bots and other tools can use a chatbot | Big reach for little code; alongside the MCP server (E1) |
 | H2 Scoped keys (done) | Keys limited to one chatbot and to asking or managing (C1 made concrete) | Needed by H1 and E1 |
@@ -282,4 +282,4 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 - Answer-style templates (comparison, table extractor): the presets and chunking templates cover them.
 
 **Order:** F3 groups and router (done); G1, G2 and G3 (done; they measure quality before connectors bring volume); F4 connectors
-with C4 and H2 (done); H1 and E1 (done); G4, G5; F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.
+with C4 and H2 (done); H1 and E1 (done); G4 and G5 (done); F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.

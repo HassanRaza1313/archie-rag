@@ -214,6 +214,7 @@ class Chatbot(BaseModel):
 class Passage(BaseModel):
     label: str
     place: str = Field(description="File, page and section the passage comes from")
+    date: str | None = Field(description="When the document was last changed, if known")
     text: str
     relevance: float
 
@@ -228,7 +229,11 @@ class Answer(BaseModel):
 
 def _passage(source: dict[str, Any]) -> Passage:
     return Passage(
-        label=source["label"], place=place(source), text=source["text"], relevance=source.get("relevance") or 0.0
+        label=source["label"],
+        place=place(source),
+        date=source.get("date"),
+        text=source["text"],
+        relevance=source.get("relevance") or 0.0,
     )
 
 
