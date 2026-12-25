@@ -21,6 +21,12 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
   by side, with their time and cost.
 - Single sign-on with Google, Microsoft, Okta or any OpenID Connect service, set up by an owner under People. People
   you added get in with their work account; you can also let a whole email domain join.
+- **Other languages.** In Arabic, Chinese, Hindi, Japanese, Russian and other non-Latin scripts the ranking model called
+  every passage a match, so Archie never declined, and true Arabic and Hindi answers were marked unverified. Such texts
+  now get multilingual models by themselves. Chinese, Japanese and Thai are searchable by keyword and cut to the right
+  size, sentences end where each language ends them, and follow-up questions work in every language. Read documents in
+  these languages again to benefit.
+- If the ranking model can't be downloaded, answers use the search scores instead of failing.
 - **Look in** (Ask): limit a question to one folder or one kind of document. A retry no longer drops a limit someone
   chose, in the API's `filters` too: Archie says it found nothing instead of answering from elsewhere.
 - **Describe each document** (Settings › Enrichment, off by default): a summary and a kind (policy, contract, report…)

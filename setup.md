@@ -324,6 +324,19 @@ claude mcp add --transport http archie http://localhost:8080/mcp --header "Autho
 A key limited to one chatbot sees only that one. In Open WebUI, choose another model for titles and tags (Admin
 Settings › Interface), or those requests are answered from your documents too.
 
+### Documents in other languages
+Questions and documents can be in any language your models know; there is nothing to switch on.
+
+- **Search model:** the default `nomic-embed-text` mainly knows English. For other languages choose a multilingual one,
+  for example `bge-m3` in Ollama (`ollama pull bge-m3`), under **Settings › Embedding**. Archie says so there when most
+  documents aren't in English.
+- **Ranking and the answer check** switch to multilingual models by themselves for Arabic, Chinese, Cyrillic, Hindi,
+  Japanese and other non-Latin scripts. They download once when first needed (119 MB and 428 MB) and rank about 1.5 times
+  slower. German, French and Spanish work well with the standard ones. `python bench/languages.py` shows the scores.
+- Chatbots made before this version keep their instructions. Add "Answer in the language of the question." under
+  **Settings › Generation › System prompt** if theirs answer in the wrong one.
+- The reply when nothing is found is one fixed text: translate it under **Settings › Agent › Abstain message**.
+
 ### Asking about part of the documents
 Under the question box, **Look in** limits a question to one folder. Turn on **Settings › Enrichment › Describe each
 document** and rebuild to pick a kind of document too (policy, manual, contract…). This takes one model call per

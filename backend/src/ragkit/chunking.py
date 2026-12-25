@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 
 from ragkit.config import ChunkingConfig
 from ragkit.parsing import Block, ParsedDocument
-from ragkit.textutil import estimate_tokens, estimate_tokens_for_length, split_sentences
+from ragkit.textutil import estimate_tokens, estimate_tokens_for_length, split_sentences, token_length
 
 
 @dataclass
@@ -184,12 +184,14 @@ def _hard_split(text: str, size: int) -> list[str]:
     parts: list[str] = []
     current: list[str] = []
     length = 0
-    for token in text.split():
-        if current and estimate_tokens_for_length(length + len(token)) > size:
+    # Text without spaces has no words to break at, so it is cut by length: a token is at least one character.
+    tokens = [word[i : i + size] for word in text.split() for i in range(0, len(word), size)]
+    for token in tokens:
+        if current and estimate_tokens_for_length(length + token_length(token)) > size:
             parts.append(" ".join(current))
             current, length = [], 0
         current.append(token)
-        length += len(token) + 1
+        length += token_length(token) + 1
     if current:
         parts.append(" ".join(current))
     return parts
@@ -230,7 +232,7 @@ def fixed_chunks(document: ParsedDocument, config: ChunkingConfig) -> list[Piece
         texts.append(block.text)
         offset += len(block.text) + 2
     full = "\n\n".join(texts)
-    window = config.chunk_size * 4
+    window = max(1, config.chunk_size * 4 * len(full) // max(1, token_length(full)))  # in characters of this script
     step = max(1, int(window * (1 - config.overlap_pct / 100)))
     pieces: list[Piece] = []
     start = 0

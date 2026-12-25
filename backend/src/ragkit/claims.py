@@ -5,16 +5,20 @@ from __future__ import annotations
 
 import re
 import threading
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-from ragkit.textutil import split_sentences
+from ragkit.textutil import beyond_latin, split_sentences
 
 # Binary entailment (MNLI, FEVER, ANLI, LingNLI), MIT licence; the int8 file is 87 MB and as accurate as fp32 here.
 MODEL = "MoritzLaurer/DeBERTa-v3-xsmall-mnli-fever-anli-ling-binary"
 MODEL_FILE = "onnx/model_quantized.onnx"
+# It rejects true sentences in Arabic and Hindi. This one reads 16 languages and more (MIT licence, 428 MB), and is
+# only downloaded for answers or passages in another script than Latin.
+MULTILINGUAL = "MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli"
+MULTILINGUAL_FILE = "onnx/model.onnx"
 SUPPORTED = 0.5  # entailment probability at or above which a sentence counts as backed by its source
 WINDOW_WORDS, STRIDE_WORDS = 200, 150  # the model reads 512 tokens; long passages are checked in overlapping windows
 BATCH = 16
@@ -136,7 +140,7 @@ def verdict(claims: list[Claim]) -> tuple[str, str]:
 class NliModel:
     """The entailment model, downloaded once into the model cache."""
 
-    def __init__(self, cache_dir: Path | None) -> None:
+    def __init__(self, cache_dir: Path | None, model: str = MODEL, file: str = MODEL_FILE) -> None:
         try:
             import numpy as np
             import onnxruntime as ort
@@ -147,10 +151,10 @@ class NliModel:
         cache = str(cache_dir) if cache_dir else None
         self._np = np
         self._session = ort.InferenceSession(
-            hf_hub_download(MODEL, MODEL_FILE, cache_dir=cache), providers=["CPUExecutionProvider"]
+            hf_hub_download(model, file, cache_dir=cache), providers=["CPUExecutionProvider"]
         )
         self._inputs = {item.name for item in self._session.get_inputs()}
-        self._tokenizer = Tokenizer.from_file(hf_hub_download(MODEL, "tokenizer.json", cache_dir=cache))
+        self._tokenizer = Tokenizer.from_file(hf_hub_download(model, "tokenizer.json", cache_dir=cache))
         self._tokenizer.enable_padding()
         self._tokenizer.enable_truncation(512)
 
@@ -170,12 +174,32 @@ class NliModel:
         return [float(p) for p in (exp / exp.sum(axis=1, keepdims=True))[:, 0]]  # label 0 is "entailment"
 
 
+class ByScript:
+    """The English model, and the multilingual one for pairs in another script."""
+
+    def __init__(self, english: Entailment, multilingual: Callable[[], Entailment]) -> None:
+        self._english, self._multilingual = english, multilingual
+
+    def entailment(self, pairs: list[tuple[str, str]]) -> list[float]:
+        other = [i for i, pair in enumerate(pairs) if any(beyond_latin(text) for text in pair)]
+        scores = (
+            dict(zip(other, self._multilingual().entailment([pairs[i] for i in other]), strict=True)) if other else {}
+        )
+        rest = [i for i in range(len(pairs)) if i not in scores]
+        scores.update(zip(rest, self._english.entailment([pairs[i] for i in rest]), strict=True))
+        return [scores[i] for i in range(len(pairs))]
+
+
 _lock = threading.Lock()
-_models: dict[Path | None, NliModel] = {}
+_models: dict[tuple[Path | None, str], NliModel] = {}
 
 
-def load(cache_dir: Path | None) -> NliModel:
+def _loaded(cache_dir: Path | None, model: str, file: str) -> NliModel:
     with _lock:  # one download even when the first answers arrive together
-        if cache_dir not in _models:
-            _models[cache_dir] = NliModel(cache_dir)
-        return _models[cache_dir]
+        if (cache_dir, model) not in _models:
+            _models[cache_dir, model] = NliModel(cache_dir, model, file)
+        return _models[cache_dir, model]
+
+
+def load(cache_dir: Path | None) -> Entailment:
+    return ByScript(_loaded(cache_dir, MODEL, MODEL_FILE), lambda: _loaded(cache_dir, MULTILINGUAL, MULTILINGUAL_FILE))
