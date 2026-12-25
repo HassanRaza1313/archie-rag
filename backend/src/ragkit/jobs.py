@@ -675,7 +675,9 @@ def queue_due_syncs(db: Database, now: float | None = None) -> list[str]:
 def purge_traces(db: Database) -> None:
     for kb in db.list_kbs():
         _, config = db.get_config(kb["id"])
-        db.purge_traces(kb["id"], time.time() - config.telemetry.retention_days * 86400)
+        oldest = time.time() - config.telemetry.retention_days * 86400
+        db.purge_traces(kb["id"], oldest)
+        db.purge_cache(kb["id"], oldest)
     db.purge_audit(time.time() - AUDIT_RETENTION_DAYS * 86400)
     db.purge_ephemeral(time.time() - MEMORY_TTL_S, time.time() - RATE_WINDOW_MAX_S)
 

@@ -12,7 +12,7 @@ import logging
 import sys
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
@@ -21,6 +21,8 @@ from typing import Any
 REQUEST_LOGGER = logging.getLogger("ragkit.request")
 # The current request (or build job) id; set by the HTTP middleware and the worker, read by logs and traces.
 request_id_var: ContextVar[str | None] = ContextVar("ragkit_request_id", default=None)
+
+QUESTION_ATTRIBUTES = ("query", "failed")  # span details written from the question
 
 
 @dataclass
@@ -71,6 +73,36 @@ class Trace:
 
     def stage_ms(self, name: str) -> float:
         return round(sum(s["duration_ms"] for s in self.spans if s["name"] == name), 1)
+
+    def forget_question(self) -> None:
+        """Leave the numbers and the steps, and nothing that was asked or who asked it."""
+        self.query, self.session_id, self.prompt = "", None, None
+        for span in self.spans:
+            span["attributes"] = {k: v for k, v in span["attributes"].items() if k not in QUESTION_ATTRIBUTES}
+            if "error" in span:
+                span["error"] = span["error"].partition(":")[0]
+        if self.error:
+            self.error = {**self.error, "message": "not kept, like the question"}
+
+    def redact(self, redact: Callable[[str], str]) -> None:
+        """Hide personal data wherever the question may have travelled: rewritten, in a query, in an error."""
+
+        def clean(value: Any) -> Any:
+            if isinstance(value, str):
+                return redact(value)
+            if isinstance(value, list):
+                return [clean(item) for item in value]
+            return {key: clean(item) for key, item in value.items()} if isinstance(value, dict) else value
+
+        self.query = redact(self.query)
+        self.prompt = clean(self.prompt)
+        self.decisions = clean(self.decisions)
+        for span in self.spans:
+            span.update({key: clean(span[key]) for key in ("attributes", "error") if key in span})
+        for candidate in self.candidates:
+            candidate.update({key: clean(candidate[key]) for key in ("text",) if key in candidate})
+        if self.error:
+            self.error = {**self.error, "message": redact(self.error["message"])}
 
     def to_record(self) -> dict[str, Any]:
         verbose = self.level == "verbose"

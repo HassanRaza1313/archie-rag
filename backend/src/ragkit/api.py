@@ -6,8 +6,10 @@ Streams use Server-Sent Events over ``POST``/``GET`` responses so they work with
 from __future__ import annotations
 
 import asyncio
+import csv
 import hmac
 import importlib.util
+import io
 import ipaddress
 import json
 import logging
@@ -20,8 +22,10 @@ import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -96,7 +100,7 @@ from ragkit.web import WebError, probe_site
 logger = logging.getLogger(__name__)
 access_logger = logging.getLogger("ragkit.access")
 
-NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$"
+NAME_PATTERN = r"^[\p{L}\p{N}][\p{L}\p{M}\p{N} _.-]{0,79}$"  # letters of any language
 SESSION_COOKIE = "archie_session"
 SSO_COOKIE = "archie_sso"
 # Checked when an email is unknown, so a wrong email takes as long as a wrong password.
@@ -1367,6 +1371,19 @@ def create_app(
             raise HTTPException(404, "trace not found")
         return record
 
+    @app.get("/api/kbs/{kb_id}/questions.csv")
+    async def export_questions(kb_id: str, context: Ctx) -> Response:
+        name = kb_or_404(context, kb_id)["name"]
+        text = await asyncio.to_thread(lambda: questions_csv(context.db.asked_questions(kb_id)))
+        filename = quote(f"{name} questions.csv")
+        headers = {"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"}
+        return Response(text.encode("utf-8-sig"), media_type="text/csv", headers=headers)  # Excel needs the BOM
+
+    @app.delete("/api/kbs/{kb_id}/questions", status_code=204)
+    async def erase_questions(kb_id: str, context: Ctx) -> None:
+        kb_or_404(context, kb_id)
+        await asyncio.to_thread(context.db.erase_questions, kb_id)
+
     @app.get("/api/kbs/{kb_id}/stats")
     async def stats(kb_id: str, context: Ctx) -> dict[str, Any]:
         kb_or_404(context, kb_id)
@@ -1553,6 +1570,22 @@ def summarize_traces(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "error_rate": rate(lambda r: r["outcome"] == "error"),
         "verify_fail_rate": rate(lambda r: r["verify"] == "fail"),
     }
+
+
+def questions_csv(rows: list[dict[str, Any]]) -> str:
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["Asked", "Question", "Outcome", "Seconds", "Confidence", "Rating", "Cost (USD)", "Settings"])
+    for row in rows:
+        # A visitor chooses this text, and a spreadsheet would run it as a formula.
+        question = "'" + row["query"] if row["query"].lstrip()[:1] in ("=", "+", "-", "@") else row["query"]
+        asked = datetime.fromtimestamp(row["created_at"], UTC).isoformat(timespec="seconds")
+        rating = {1: "helpful", -1: "not helpful"}.get(row["feedback"], "")
+        seconds = round(row["total_ms"] / 1000, 2)
+        writer.writerow(
+            [asked, question, row["outcome"], seconds, row["confidence"], rating, row["cost"], row["config_version"]]
+        )
+    return out.getvalue()
 
 
 def knowledge_gaps(rows: list[dict[str, Any]], top: int = 10) -> list[dict[str, Any]]:

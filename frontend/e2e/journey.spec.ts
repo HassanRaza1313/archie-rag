@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 
 // One person's first day with Archie, in order. Each test starts where the last one left off.
@@ -162,6 +163,21 @@ test("a question the documents can't answer is declined, not guessed", async ({ 
   await ask(page, "Who won the 1998 football world cup?");
   await expect(page.getByRole("region", { name: "Closest passages" })).toBeVisible();
   await expect(answer(page)).toHaveCount(0);
+});
+
+test("kept questions can be saved as a spreadsheet and deleted", async ({ page }) => {
+  await page.goto(chatbot.replace(/\/ask.*$/, "/manage/activity"));
+  await expect(page.getByRole("button", { name: QUESTION }).first()).toBeVisible();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export" }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe("Garden help questions.csv");
+  expect(await readFile(await file.path(), "utf8")).toContain(QUESTION);
+
+  await page.getByRole("button", { name: "Delete…" }).click();
+  await page.getByRole("button", { name: "Delete All" }).click();
+  await expect(page.getByText("No questions yet")).toBeVisible();
 });
 
 test("a visitor with the share link can ask, and nothing else", async ({ page, browser }) => {

@@ -532,6 +532,17 @@ async function passagePage(base: string, passage: string, page: number): Promise
   return { image, marked: response.headers.get("X-Passage-Marked") === "true" };
 }
 
+/** Saves a file the server makes; fetched, not linked, so it also works for someone using the admin key. */
+async function download(path: string, name: string) {
+  const response = await fetch(path, { headers: headers(false) });
+  if (!response.ok) throw await failure(response);
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
 export const api = {
   passagePage,
   prices: () => request<ModelPrice[]>("/api/prices"),
@@ -623,6 +634,8 @@ export const api = {
     request<TraceSummary[]>(
       `/api/traces?kb_id=${encodeURIComponent(kbId)}&limit=${limit}${outcome ? `&outcome=${outcome}` : ""}`,
     ),
+  exportQuestions: (kbId: string, name: string) => download(`/api/kbs/${kbId}/questions.csv`, `${name} questions.csv`),
+  eraseQuestions: (kbId: string) => request<void>(`/api/kbs/${kbId}/questions`, { method: "DELETE" }),
   trace: (id: string) => request<Trace>(`/api/traces/${id}`),
   tryOut: (id: string, body: { query: string; version?: number; provider?: string; model?: string }) =>
     request<Trial>(`/api/kbs/${id}/try`, json(body)),
