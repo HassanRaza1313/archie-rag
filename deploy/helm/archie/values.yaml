@@ -15,6 +15,8 @@ secrets:
   RAG_SECRET_KEY: ""
   RAG_OPENAI_API_KEY: ""
   RAG_QDRANT_API_KEY: ""  # only for a Qdrant of your own
+  # PostgreSQL for the app's state: postgresql://user:password@host:5432/archie. Empty: a file in the state volume.
+  RAG_DATABASE_URL: ""
 
 # Anything else from .env.example, passed to the API and the worker.
 env:
@@ -24,13 +26,14 @@ env:
   RAG_LOG_FORMAT: json
 
 api:
-  # Copies share the database file, so they run on one node, next to the worker.
+  # Without PostgreSQL, copies share a database file, so they all run on one node, next to the worker.
   replicas: 1
   resources:
     requests: { cpu: 250m, memory: 1Gi }
     limits: { memory: 4Gi }
 
 worker:
+  replicas: 1  # builds are shared out between workers
   resources:
     requests: { cpu: 500m, memory: 1Gi }
     limits: { memory: 6Gi }  # a hostile or huge file fails on its own instead of exhausting the node
@@ -53,6 +56,8 @@ qdrant:
 persistence:
   storageClass: ""  # default: the cluster's own
   state: 10Gi  # chatbots, people, history, uploads
+  # Set ReadWriteMany (and RAG_DATABASE_URL) to spread copies over several nodes; the storage must support it.
+  accessMode: ReadWriteOnce
   models: 10Gi  # downloaded search, reranking and reading models
   # Folders chatbots may read: name an existing claim to mount it read-only. Uploads and connectors need none.
   sourcesClaim: ""

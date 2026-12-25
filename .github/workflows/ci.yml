@@ -29,11 +29,29 @@ jobs:
         with:
           version: "0.13.5"
           python-version: ${{ matrix.python }}
-      - run: uv sync --frozen --extra dev --extra connectors --extra otel
+      - run: uv sync --frozen --extra dev --extra connectors --extra otel --extra postgres
       - run: uv run ruff format --check src tests
       - run: uv run ruff check src tests
       - run: uv run mypy
       - run: uv run pytest --cov=ragkit --cov-report=term --cov-fail-under=90
+
+  postgres:
+    # The whole backend suite again, with the app's state in PostgreSQL instead of SQLite.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Start PostgreSQL
+        run: |
+          docker run -d --name db -p 5432:5432 -e POSTGRES_PASSWORD=test postgres:17-alpine -c max_connections=500
+          timeout 60 sh -c 'until docker exec db pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+      - run: uv sync --frozen --extra dev --extra connectors --extra otel --extra postgres
+      - run: uv run --frozen pytest -q --no-cov
+        env:
+          RAG_TEST_DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres
 
   frontend:
     runs-on: ubuntu-latest

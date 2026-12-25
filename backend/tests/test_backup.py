@@ -10,11 +10,11 @@ from ragkit import cli
 from ragkit.config import IndexConfig, KnowledgeBaseConfig
 from ragkit.index import VectorIndex
 from ragkit.settings import Settings
-from ragkit.storage import Database
+from ragkit.storage import open_database
 
 
 def test_restore_onto_a_new_machine_rebuilds_what_is_missing(settings: Settings, tmp_path: Path) -> None:
-    db = Database(settings.db_path)
+    db = open_database(settings)
     kept, lost, draft = (db.create_kb(name, KnowledgeBaseConfig()) for name in ("kept", "lost", "draft"))
     db.activate_index(kept, 1, "hash", "kb_kept_index")
     db.activate_index(lost, 1, "hash", "kb_lost_index")
@@ -31,7 +31,7 @@ def test_restore_onto_a_new_machine_rebuilds_what_is_missing(settings: Settings,
     index.close()
     assert cli._restore(fresh, archive) == 0
 
-    restored = Database(fresh.db_path)
+    restored = open_database(fresh)
     kbs = {kb["name"]: kb for kb in restored.list_kbs()}
     assert kbs["kept"]["active_collection"] == "kb_kept_index" and restored.active_job(kept) is None
     assert kbs["lost"]["active_collection"] is None and restored.active_job(lost) is not None
@@ -53,4 +53,9 @@ def test_restore_refuses_files_that_are_not_safe_backups(settings: Settings, tmp
     with tarfile.open(empty, "w:gz"):
         pass
     assert cli._restore(settings, empty) == 1
-    assert cli._backup(settings.model_copy(update={"state_dir": tmp_path / "nothing"}), tmp_path / "x.tar.gz") == 1
+    assert (
+        cli._backup(
+            settings.model_copy(update={"state_dir": tmp_path / "nothing", "database_url": None}), tmp_path / "x.tar.gz"
+        )
+        == 1
+    )

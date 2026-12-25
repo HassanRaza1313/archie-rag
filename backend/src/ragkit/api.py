@@ -88,7 +88,7 @@ from ragkit.sources import (
     original_file,
     resolve_root,
 )
-from ragkit.storage import Database, JobConflictError
+from ragkit.storage import Database, JobConflictError, open_database
 from ragkit.telemetry import Trace, request_id_var
 from ragkit.textutil import bm25_document_vector, estimate_tokens
 from ragkit.web import WebError, probe_site
@@ -250,7 +250,7 @@ def create_app(
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        db = Database(settings.db_path)
+        db = open_database(settings)
         index = VectorIndex(settings)
         registry = providers or ProviderRegistry(settings, db)
         metrics = Metrics(db, settings.qdrant_mode)

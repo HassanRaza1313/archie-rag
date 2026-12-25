@@ -1,6 +1,9 @@
 {{- if and .Values.ingress.enabled (not .Values.existingSecret) (not .Values.secrets.RAG_API_KEY) }}
 {{- fail "an ingress opens Archie to others: set secrets.RAG_API_KEY (or existingSecret) first" }}
 {{- end }}
+{{- if and (eq .Values.persistence.accessMode "ReadWriteMany") (not .Values.existingSecret) (not .Values.secrets.RAG_DATABASE_URL) }}
+{{- fail "several nodes can't share a database file: set secrets.RAG_DATABASE_URL (or existingSecret) with ReadWriteMany" }}
+{{- end }}
 {{- $name := include "archie.name" . }}
 {{- if not .Values.existingSecret }}
 apiVersion: v1
@@ -27,7 +30,7 @@ metadata:
     helm.sh/resource-policy: keep  # uninstalling must not delete people's chatbots
   {{- end }}
 spec:
-  accessModes: [ReadWriteOnce]
+  accessModes: [{{ $.Values.persistence.accessMode }}]
   {{- with $.Values.persistence.storageClass }}
   storageClassName: {{ . }}
   {{- end }}
@@ -54,7 +57,7 @@ metadata:
     {{- include "archie.labels" $ | nindent 4 }}
     app.kubernetes.io/component: {{ $component }}
 spec:
-  replicas: {{ if eq $component "api" }}{{ $.Values.api.replicas }}{{ else }}1{{ end }}
+  replicas: {{ (get $.Values $component).replicas }}
   # The old version must be gone before a new one changes the database.
   strategy: { type: Recreate }
   selector:

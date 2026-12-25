@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 import shutil
-from collections.abc import AsyncIterator, Callable
+import uuid
+from collections.abc import AsyncIterator, Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -137,8 +139,26 @@ def corpus(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def settings(tmp_path: Path, corpus: Path) -> Settings:
+def database_url() -> Iterator[str | None]:
+    """An empty PostgreSQL schema of the test's own when RAG_TEST_DATABASE_URL names a server, else None: SQLite."""
+    server = os.environ.get("RAG_TEST_DATABASE_URL")
+    if not server:
+        yield None
+        return
+    import psycopg
+
+    name = f"test_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(server, autocommit=True) as admin:
+        admin.execute(f"CREATE SCHEMA {name}")
+        yield f"{server}?options=-csearch_path%3D{name}&application_name={name}"
+        admin.execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = %s", (name,))
+        admin.execute(f"DROP SCHEMA {name} CASCADE")
+
+
+@pytest.fixture
+def settings(tmp_path: Path, corpus: Path, database_url: str | None) -> Settings:
     return Settings(
+        database_url=database_url,
         state_dir=tmp_path / "state",
         data_roots=[tmp_path / "data"],
         qdrant_mode="embedded",

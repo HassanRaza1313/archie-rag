@@ -42,6 +42,7 @@ nodeSelector: {{ toYaml . | nindent 2 }}
 {{- with .root.Values.tolerations }}
 tolerations: {{ toYaml . | nindent 2 }}
 {{- end }}
+{{- if ne .root.Values.persistence.accessMode "ReadWriteMany" }}
 affinity:
   podAffinity:
     requiredDuringSchedulingIgnoredDuringExecution:
@@ -50,6 +51,7 @@ affinity:
           matchLabels:
             {{- include "archie.selector" .root | nindent 12 }}
             archie/shares-state: "true"
+{{- end }}
 containers:
   - name: {{ .component }}
     image: {{ .root.Values.image.registry }}/ragkit-api:{{ include "archie.tag" .root }}

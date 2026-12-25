@@ -167,8 +167,23 @@ the groups' documents through it.
 Set `RAG_API_REPLICAS` (say 3) and make `RAG_API_PORT` a range (`8000-8002`), then `rag up`. Each API process
 serves chats on its own CPU core; conversation memory and rate limits live in the database, so the processes agree,
 and the `ui` proxy spreads requests over them (restart `ui` after changing the count). With the `observability`
-profile, Prometheus scrapes each one. This scales one machine; several machines need a shared database (planned:
-Postgres).
+profile, Prometheus scrapes each one. This scales one machine.
+
+### Several machines (PostgreSQL)
+Archie keeps its state in one SQLite file, which only one machine can use safely. To run it on several, give them:
+
+1. **A PostgreSQL database** (14 or newer): `RAG_DATABASE_URL=postgresql://user:password@host:5432/archie`. Archie
+   creates its tables on first start.
+2. **One shared folder** as the state folder (`RAG_STATE_DIR`), for uploaded files, spreadsheet tables and the key that
+   encrypts provider keys. It must support file locking (NFS 4, Azure Files, EFS, CephFS).
+3. **One Qdrant server** (`RAG_QDRANT_MODE=server`).
+
+On Kubernetes, set `secrets.RAG_DATABASE_URL` and `persistence.accessMode: ReadWriteMany`, then raise `api.replicas` and
+`worker.replicas`. The chart refuses several nodes without PostgreSQL.
+
+To move an existing install, run `rag backup FILE`, set `RAG_DATABASE_URL`, then `rag restore FILE`. The same steps move
+it back: a backup made on either database restores onto either. PostgreSQL is not copied aside before an upgrade, so take
+a backup first.
 
 ### Backups
 `rag backup` writes one `.tar.gz` while Archie keeps running; schedule it with cron or Task Scheduler and copy the

@@ -159,9 +159,9 @@ def test_only_owners_change_connections(app: TestClient) -> None:
 
 
 def test_a_removed_or_unreadable_connection_explains_itself(settings: Settings) -> None:
-    from ragkit.storage import Database
+    from ragkit.storage import open_database
 
-    db = Database(settings.db_path)
+    db = open_database(settings)
     registry = ProviderRegistry(settings, db)
     with pytest.raises(ProviderError, match="no longer exists"):
         registry.get("conn_gone")

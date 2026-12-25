@@ -3,7 +3,7 @@ people, sessions and the audit log.
 
 One connection per ``Database`` guarded by a lock; WAL mode lets API processes and the worker share the file, and
 conversation memory and rate limits live here too, so several API processes behind one proxy agree.
-shortcut: single-node SQLite; move to Postgres behind this same interface for multi-node deployments.
+Several machines share PostgreSQL instead (``postgres.PostgresDatabase``), so queries keep to the SQL both know.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from typing import Any
 
 from ragkit import __version__
 from ragkit.config import INDEX_STAGES, KnowledgeBaseConfig
+from ragkit.settings import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -223,6 +224,15 @@ CREATE TABLE IF NOT EXISTS rate_hits (
 CREATE INDEX IF NOT EXISTS rate_key ON rate_hits(key, at);
 """
 
+# Columns introduced after a table was: CREATE TABLE IF NOT EXISTS leaves existing tables as they are.
+ADDED_COLUMNS = (
+    ("indexed_documents", "report", "TEXT"),
+    ("knowledge_bases", "share_token", "TEXT"),
+    ("enrichment_cache", "kb_id", "TEXT"),
+    ("traces", "feedback", "INTEGER"),  # 1 helpful, -1 not, NULL unrated
+    ("traces", "cost", "REAL"),  # US dollars, NULL when unpriced
+)
+
 USER_FIELDS = "id, email, name, role, disabled, created_at, password_hash IS NOT NULL AS joined, invite_expires"
 
 TERMINAL_JOB_STATES = ("completed", "completed_with_errors", "failed", "cancelled")
@@ -270,22 +280,22 @@ class Database:
             old.unlink(missing_ok=True)
 
     def _migrate(self) -> None:
-        """Add columns introduced after a database was created; CREATE TABLE IF NOT EXISTS skips old tables."""
-        columns = {row["name"] for row in self._conn.execute("PRAGMA table_info(indexed_documents)")}
-        if "report" not in columns:
-            self._conn.execute("ALTER TABLE indexed_documents ADD COLUMN report TEXT")
-        if "share_token" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(knowledge_bases)")}:
-            self._conn.execute("ALTER TABLE knowledge_bases ADD COLUMN share_token TEXT")
+        for table, column, kind in ADDED_COLUMNS:
+            if column not in {row["name"] for row in self._conn.execute(f"PRAGMA table_info({table})")}:
+                self._conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS kb_share ON knowledge_bases(share_token)")
-        if "kb_id" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(enrichment_cache)")}:
-            self._conn.execute("ALTER TABLE enrichment_cache ADD COLUMN kb_id TEXT")
-        if "feedback" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(traces)")}:
-            self._conn.execute("ALTER TABLE traces ADD COLUMN feedback INTEGER")  # 1 helpful, -1 not, NULL unrated
-        if "cost" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(traces)")}:
-            self._conn.execute("ALTER TABLE traces ADD COLUMN cost REAL")  # US dollars, NULL when unpriced
 
     def close(self) -> None:
         self._conn.close()
+
+    def save_copy(self, target: Path) -> None:
+        """A consistent copy, made while others keep reading and writing (SQLite's online backup)."""
+        copy = sqlite3.connect(target)
+        try:
+            with self._lock:
+                self._conn.backup(copy)
+        finally:
+            copy.close()
 
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
@@ -361,8 +371,8 @@ class Database:
 
     def add_config_version(self, kb_id: str, config: KnowledgeBaseConfig) -> int:
         with self.transaction() as conn:
-            row = conn.execute("SELECT MAX(version) FROM config_versions WHERE kb_id = ?", (kb_id,)).fetchone()
-            version = int(row[0] or 0) + 1
+            row = conn.execute("SELECT MAX(version) AS n FROM config_versions WHERE kb_id = ?", (kb_id,)).fetchone()
+            version = int(row["n"] or 0) + 1
             self._insert_version(conn, kb_id, version, config, time.time())
             conn.execute("UPDATE knowledge_bases SET active_version = ? WHERE id = ?", (version, kb_id))
         return version
@@ -543,7 +553,9 @@ class Database:
         self, collection: str, uri: str, content_hash: str, chunk_count: int, report: dict[str, Any] | None = None
     ) -> None:
         self._run(
-            "INSERT OR REPLACE INTO indexed_documents VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO indexed_documents VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (collection, uri) DO UPDATE SET "
+            "content_hash = excluded.content_hash, chunk_count = excluded.chunk_count, "
+            "indexed_at = excluded.indexed_at, report = excluded.report",
             (collection, uri, content_hash, chunk_count, time.time(), json.dumps(report) if report else None),
         )
 
@@ -565,7 +577,8 @@ class Database:
 
     def enrichment_put(self, key: str, value: dict[str, Any], kb_id: str | None = None) -> None:
         self._run(
-            "INSERT OR REPLACE INTO enrichment_cache (key, value, created_at, kb_id) VALUES (?, ?, ?, ?)",
+            "INSERT INTO enrichment_cache (key, value, created_at, kb_id) VALUES (?, ?, ?, ?) ON CONFLICT (key) "
+            "DO UPDATE SET value = excluded.value, created_at = excluded.created_at, kb_id = excluded.kb_id",
             (key, json.dumps(value), time.time(), kb_id),
         )
 
@@ -587,7 +600,9 @@ class Database:
         self, kb_id: str, uri: str, content_hash: str, ordinal: int, text: str | None, excluded: bool, original: str
     ) -> None:
         self._run(
-            "INSERT OR REPLACE INTO chunk_edits VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO chunk_edits VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (kb_id, uri, ordinal) DO UPDATE SET "
+            "content_hash = excluded.content_hash, text = excluded.text, excluded = excluded.excluded, "
+            "original = excluded.original, updated_at = excluded.updated_at",
             (kb_id, uri, content_hash, ordinal, text, int(excluded), original, time.time()),
         )
 
@@ -716,16 +731,16 @@ class Database:
     def add_eval_run(self, kb_id: str, report: dict[str, Any], reason: str, keep: int = 20) -> dict[str, Any]:
         ran_at = time.time()
         with self.transaction() as conn:
-            cursor = conn.execute(
-                "INSERT INTO eval_runs (kb_id, version, ran_at, reason, report) VALUES (?, ?, ?, ?, ?)",
+            run = conn.execute(
+                "INSERT INTO eval_runs (kb_id, version, ran_at, reason, report) VALUES (?, ?, ?, ?, ?) RETURNING id",
                 (kb_id, report["version"], ran_at, reason, json.dumps(report)),
-            )
+            ).fetchone()
             conn.execute(
                 "DELETE FROM eval_runs WHERE kb_id = ? AND id NOT IN "
                 "(SELECT id FROM eval_runs WHERE kb_id = ? ORDER BY id DESC LIMIT ?)",
                 (kb_id, kb_id, keep),
             )
-        return {**report, "id": cursor.lastrowid, "ran_at": ran_at, "reason": reason}
+        return {**report, "id": run["id"], "ran_at": ran_at, "reason": reason}
 
     def list_eval_runs(self, kb_id: str, limit: int = 10) -> list[dict[str, Any]]:
         rows = self._all(
@@ -761,8 +776,8 @@ class Database:
         with self.transaction() as conn:
             conn.execute(
                 """INSERT INTO answer_cache VALUES (?, ?, ?, ?, ?, ?, 1, ?)
-                   ON CONFLICT (scope, question_key) DO UPDATE SET asks = asks + 1, answer = excluded.answer,
-                       citations = excluded.citations, embedding = excluded.embedding,
+                   ON CONFLICT (scope, question_key) DO UPDATE SET asks = answer_cache.asks + 1,
+                       answer = excluded.answer, citations = excluded.citations, embedding = excluded.embedding,
                        last_asked_at = excluded.last_asked_at""",
                 (
                     scope,
@@ -918,7 +933,11 @@ class Database:
         if price is None:
             self._run("DELETE FROM model_prices WHERE provider = ? AND model = ?", (provider, model))
         else:
-            self._run("INSERT OR REPLACE INTO model_prices VALUES (?, ?, ?, ?)", (provider, model, *price))
+            self._run(
+                "INSERT INTO model_prices VALUES (?, ?, ?, ?) ON CONFLICT (provider, model) "
+                "DO UPDATE SET input = excluded.input, output = excluded.output",
+                (provider, model, *price),
+            )
 
     def costs(self, since: float) -> list[dict[str, Any]]:
         """What each chatbot's answers cost since a time; questions counts only the ones that had a price."""
@@ -987,7 +1006,7 @@ class Database:
         now = time.time() if now is None else now
         with self.transaction() as conn:
             conn.execute("DELETE FROM rate_hits WHERE key = ? AND at <= ?", (key, now - window_s))
-            if conn.execute("SELECT COUNT(*) FROM rate_hits WHERE key = ?", (key,)).fetchone()[0] >= limit:
+            if conn.execute("SELECT COUNT(*) AS n FROM rate_hits WHERE key = ?", (key,)).fetchone()["n"] >= limit:
                 return False
             conn.execute("INSERT INTO rate_hits VALUES (?, ?)", (key, now))
         return True
@@ -998,6 +1017,17 @@ class Database:
             conn.execute("DELETE FROM conversation_turns WHERE at < ?", (turns_before,))
             conn.execute("DELETE FROM rate_hits WHERE at < ?", (hits_before,))
             conn.execute("DELETE FROM sessions WHERE expires_at < ?", (time.time(),))
+
+
+def open_database(settings: Settings) -> Database:
+    """PostgreSQL when an address is set, otherwise a file in the state folder."""
+    if not settings.database_url:
+        return Database(settings.db_path)
+    try:
+        from ragkit.postgres import PostgresDatabase
+    except ImportError as exc:
+        raise RuntimeError("RAG_DATABASE_URL needs the 'postgres' extra: uv sync --extra postgres") from exc
+    return PostgresDatabase(settings.database_url)
 
 
 class JobConflictError(Exception):

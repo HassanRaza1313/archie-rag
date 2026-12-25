@@ -1,19 +1,19 @@
 from __future__ import annotations
 
 import time
-from pathlib import Path
 
 import pytest
 
 from ragkit.cache import AnswerCache, same_meaning_markers, scope_key
 from ragkit.config import CacheConfig, KnowledgeBaseConfig
-from ragkit.storage import Database, JobConflictError
+from ragkit.settings import Settings
+from ragkit.storage import Database, JobConflictError, open_database
 from tests.conftest import fake_vector
 
 
 @pytest.fixture
-def db(tmp_path: Path) -> Database:
-    return Database(tmp_path / "state.db")
+def db(settings: Settings) -> Database:
+    return open_database(settings)
 
 
 def test_kb_versions_and_activation(db: Database) -> None:
@@ -143,8 +143,8 @@ def test_same_meaning_markers(left: str, right: str, same: bool) -> None:
     assert same_meaning_markers(left, right) is same
 
 
-def test_memory_is_shared_bounded_and_erased_with_the_chatbot(tmp_path: Path) -> None:
-    db, other = Database(tmp_path / "state.db"), Database(tmp_path / "state.db")  # two API processes
+def test_memory_is_shared_bounded_and_erased_with_the_chatbot(settings: Settings) -> None:
+    db, other = open_database(settings), open_database(settings)  # two API processes
     kb_id = db.create_kb("hr", KnowledgeBaseConfig())
     for i in range(5):
         db.add_turn(f"{kb_id}:s", f"q{i}", f"a{i}", keep=3)
