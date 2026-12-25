@@ -1,0 +1,90 @@
+import { expect, type Page, test } from "@playwright/test";
+
+// One person's first day with Archie, in order. Each test starts where the last one left off.
+test.describe.configure({ mode: "serial" });
+
+const QUESTION = "What ratio of browns to greens should a compost pile have?";
+let chatbot = "";
+let shareLink = "";
+
+async function ask(page: Page, question: string) {
+  await page.getByLabel("Your question").fill(question);
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+}
+
+async function openPreferences(page: Page) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Preferences" }).click();
+  return page.getByRole("dialog", { name: "Preferences" });
+}
+
+test("a first-timer creates a chatbot from the sample folder and it builds", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("link", { name: /chatbot/i })
+    .first()
+    .click();
+  await page.getByLabel("Chatbot name").fill("Garden help");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("radio", { name: /A folder Archie can read/ }).check();
+  await page.getByRole("button", { name: /^sample/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.getByText("qwen3.5:9b, ready")).toBeVisible();
+  await page.getByRole("button", { name: "Create" }).click();
+  await expect(page.getByLabel("Your question")).toBeEnabled({ timeout: 45_000 }); // opens once the build finishes
+  chatbot = new URL(page.url()).pathname;
+});
+
+test("an answer shows its source, and the source shows the passage", async ({ page }) => {
+  await page.goto(chatbot);
+  await ask(page, QUESTION);
+  await expect(page.getByText(/According to the documents/)).toBeVisible();
+  await page.getByRole("button", { name: "Show source S1" }).click();
+  const source = page.getByRole("dialog").filter({ hasText: "home-composting-guide.md" });
+  await expect(source.getByText(/browns/i).first()).toBeVisible();
+});
+
+test("a question the documents can't answer is declined, not guessed", async ({ page }) => {
+  await page.goto(chatbot);
+  await ask(page, "Who won the 1998 football world cup?");
+  await expect(page.getByRole("region", { name: "Closest passages" })).toBeVisible();
+  await expect(page.getByText(/According to the documents/)).toHaveCount(0);
+});
+
+test("a visitor with the share link can ask, and nothing else", async ({ page, browser }) => {
+  await page.goto(chatbot);
+  await page.getByRole("button", { name: "Share" }).click();
+  await page.getByRole("switch", { name: "Share with a link" }).click();
+  const link = page.getByRole("status", { name: "Link", exact: true });
+  await expect(link).toContainText("/share/");
+  shareLink = (await link.textContent()) ?? "";
+
+  const visitor = await (await browser.newContext()).newPage();
+  await visitor.goto(shareLink);
+  await ask(visitor, QUESTION);
+  await expect(visitor.getByText(/According to the documents/)).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Activity" })).toHaveCount(0);
+});
+
+test("an API key made in Preferences works in another app until it is revoked", async ({ page, request }) => {
+  const dialog = await openPreferences(page);
+  await dialog.getByRole("button", { name: "New Key…" }).click();
+  await dialog.getByLabel("Name", { exact: true }).fill("Open WebUI");
+  await dialog.getByRole("button", { name: "Create Key" }).click();
+  const key = await dialog.getByRole("status", { name: "Open WebUI's key" }).textContent();
+  const address = await dialog.getByRole("status", { name: "Address for chat apps" }).textContent();
+  const headers = { Authorization: `Bearer ${key}` };
+
+  const models = await (await request.get(`${address}/models`, { headers })).json();
+  expect(models.data.map((m: { name: string }) => m.name)).toEqual(["Garden help"]);
+  const reply = await request.post(`${address}/chat/completions`, {
+    headers,
+    data: { model: "Garden help", messages: [{ role: "user", content: QUESTION }] },
+  });
+  expect((await reply.json()).choices[0].message.content).toContain("home-composting-guide.md");
+
+  await dialog.getByRole("button", { name: "Done" }).first().click();
+  await dialog.getByRole("button", { name: "Revoke" }).click();
+  await expect(dialog.getByText("Open WebUI")).toHaveCount(0);
+  expect((await request.get(`${address}/models`, { headers })).status()).toBe(401);
+});

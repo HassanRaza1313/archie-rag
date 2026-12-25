@@ -33,6 +33,8 @@ retrieved and decided. (The Python package and CLI are called `ragkit`.)
 - **Share it.** One switch gives a chatbot a link anyone can ask, and a one-line snippet puts it on any
   website as a chat button. Visitors can only ask questions, rate-limited; HTTPS comes with one profile. For other
   apps and scripts, owners make API keys limited to one chatbot and to asking or managing, revocable at once.
+- **Works with other tools.** Every chatbot is also a model on an OpenAI-compatible endpoint (Open WebUI, Slack bots,
+  any OpenAI client) and a tool on an MCP server (Claude and other AI agents), with the same checked, cited answers.
 - **Builds as jobs.** Incremental, resumable, cancellable, with a live stage timeline and zero-downtime index swaps.
 - **Telemetry that explains.** Per request: candidate funnel, agent decisions, latency waterfall, top chunks with
   dense and keyword ranks. Per build: stage counts, failures and a corpus profile. Correlated logs, Prometheus

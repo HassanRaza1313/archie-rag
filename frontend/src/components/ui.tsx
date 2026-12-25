@@ -408,6 +408,7 @@ export function Dialog({
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes the dialog natively; this handles backdrop clicks
     <dialog
       ref={ref}
+      aria-label={title}
       onClose={onClose}
       onClick={(event) => event.target === ref.current && onClose()}
       className={cn(

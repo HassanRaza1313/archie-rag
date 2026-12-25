@@ -27,6 +27,7 @@ _VIEWER = re.compile(
     r"|POST /api/kbs/[^/]+/(chat|feedback)"
     r"|DELETE /api/kbs/[^/]+/sessions/[^/]+"
     r"|GET /api/system/(health|ready|capabilities)"
+    r"|GET /v1/models|POST /v1/chat/completions|[A-Z]+ /mcp"
 )
 # Provider keys are owner business: only owners add or remove model connections.
 _OWNER = re.compile(
@@ -47,7 +48,10 @@ class Identity:
 KEY_SCOPES = {"ask": "viewer", "manage": "editor"}  # a key's scope is its role; no key is ever an owner
 KEY_PREFIX = "rk_"
 # Besides its own chatbot's routes, a key for one chatbot may read only what describes the system itself.
-_KEY_GLOBAL = re.compile(r"GET /api/(schema|presets/[^/]+|system/(health|ready|capabilities))")
+_KEY_GLOBAL = re.compile(
+    r"GET /api/(schema|presets/[^/]+|system/(health|ready|capabilities))"
+    r"|GET /v1/models|POST /v1/chat/completions|[A-Z]+ /mcp"  # these keep to the key's chatbot themselves
+)
 
 
 def key_allows(method: str, path: str, kb_id: str) -> bool:

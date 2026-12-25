@@ -61,6 +61,7 @@ backend/src/ragkit/
   telemetry.py    request traces, one-line request logs, JSON logging
   jobs.py         build pipeline and worker loop
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
+  gateway.py      chatbots for other software: OpenAI-compatible endpoint and MCP server
   api.py          HTTP API + SSE + static UI
   cli.py          ragkit serve | worker | kb | eval | backup | restore | doctor
 backend/tests/    unit, integration (embedded Qdrant), agent scenarios, API, CLI
@@ -415,6 +416,8 @@ exporter can be added without touching call sites.
 | `GET /api/auth/me`, `POST /api/auth/owner`, `…/sign-in`, `…/sign-out`, `…/password`, `GET/POST /api/auth/invite/{token}` | Accounts: who is signed in, the first owner, sessions, invitations and password resets |
 | `GET/POST /api/users`, `PATCH/DELETE /api/users/{id}`, `POST /api/users/{id}/invite`, `GET /api/audit` | People and the change history (owners only) |
 | `GET/POST /api/keys` `{name, kb_id, scope}`, `DELETE /api/keys/{id}` | Scoped API keys (owners only); the key is returned once, on creation |
+| `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible: chatbots as models, streaming or not; the full `done` event comes along as `archie` |
+| `POST /mcp` | MCP server (streamable HTTP, stateless): tools `list_chatbots`, `ask`, `search` |
 | `GET/POST /api/source-accounts`, `DELETE /api/source-accounts/{id}` | Connector accounts: owners add (checked live) and remove; editors list |
 | `GET /api/share/{token}`, `…/suggestions`, `POST …/chat`, `POST …/feedback`, `DELETE …/sessions/{sid}` | Shared chatbot: no admin key, rate-limited per visitor |
 | `POST /api/kbs/{id}/feedback` `{trace_id, rating: up·down·null}`, `GET /api/gaps?days=` | Rate an answer (viewers may); the most asked unanswered or unhelpful questions (editors) |

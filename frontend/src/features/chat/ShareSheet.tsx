@@ -32,7 +32,10 @@ export function CopyField({ label, value, help }: { label: string; value: string
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>
-      <output className="mt-1 block rounded-[var(--radius-control)] bg-wall px-3 py-2 font-mono text-sm break-all select-all">
+      <output
+        aria-label={label}
+        className="mt-1 block rounded-[var(--radius-control)] bg-wall px-3 py-2 font-mono text-sm break-all select-all"
+      >
         {value}
       </output>
       {help && <p className="mt-1.5 px-1 text-xs text-slate">{help}</p>}

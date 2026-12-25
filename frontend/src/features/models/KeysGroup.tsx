@@ -49,6 +49,18 @@ function NewKey({ onDone }: { onDone: () => void }) {
           value={create.data.token}
           help="Copy it now: Archie keeps only a fingerprint and can't show it again. Send it as Authorization: Bearer <key>."
         />
+        <div className="mt-3 space-y-3">
+          <CopyField
+            label="Address for chat apps"
+            value={`${window.location.origin}/v1`}
+            help="For Open WebUI, Slack bots and anything that accepts an OpenAI-compatible server. Chatbots appear as models."
+          />
+          <CopyField
+            label="Address for AI agents (MCP)"
+            value={`${window.location.origin}/mcp`}
+            help="For Claude and other assistants that connect to MCP servers over HTTP."
+          />
+        </div>
         <div className="mt-3 flex justify-end">
           <Button size="sm" variant="primary" onClick={onDone}>
             Done

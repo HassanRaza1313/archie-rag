@@ -98,6 +98,7 @@ class ChatRequest:
     session_id: str | None = None
     filters: dict[str, Any] = field(default_factory=dict)
     profile: dict[str, str] = field(default_factory=dict)
+    history: list[tuple[str, str]] | None = None  # (question, answer) pairs from a client that keeps its own
 
 
 def is_referential(question: str) -> bool:
@@ -264,6 +265,24 @@ class Agent:
         finally:
             self._finish(trace)
 
+    async def search(self, kb_id: str, query: str) -> list[dict[str, Any]]:
+        """The passages an answer would be written from, without writing one."""
+        kb = await asyncio.to_thread(self.db.get_kb, kb_id)
+        if kb is None:
+            return []
+        version, config = await asyncio.to_thread(self.db.get_config, kb_id)
+        trace = Trace(kb_id, version, "")  # collects notes; a search is not a chat, so it is not kept
+        targets = await asyncio.to_thread(self._targets, kb, config, trace)
+        memo: dict[tuple[str, ...], list[list[float] | None]] = {}
+        vectors: dict[str, list[list[float] | None]] = {
+            t.kb_id: await self._embed(t.config, [query], memo) if t.config.retrieval.mode != "keyword" else [None]
+            for t in targets
+        }
+        reranker = await self._reranker(config, trace)
+        candidates = config.retrieval.candidates
+        result = await self._retrieve_all([query], vectors, targets, config, reranker, None, candidates)
+        return [source_label(i, c) for i, c in enumerate(result.selected, start=1)]
+
     def _targets(self, kb: dict[str, Any], config: KnowledgeBaseConfig, trace: Trace) -> list[Target]:
         targets = []
         own = kb["active_collection"]
@@ -314,7 +333,7 @@ class Agent:
         history = (
             await asyncio.to_thread(self.db.turns, session_id, config.cache.memory_turns, time.time() - MEMORY_TTL_S)
             if config.cache.memory and session_id
-            else []
+            else (request.history or [])[-config.cache.memory_turns :]
         )
         question = request.query.strip()
 
@@ -532,6 +551,7 @@ class Agent:
             if outcome == "answered"
             else [],
             "summary": answer_summary(trace),
+            "tokens": trace.tokens,
             "trace_id": trace.id,
         }
 
