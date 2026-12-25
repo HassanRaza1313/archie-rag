@@ -17,8 +17,9 @@ from ragkit.agent import (
     verify_citations,
 )
 from ragkit.cache import AnswerCache
+from ragkit.evaluation import GoldenItem, evaluate
 from ragkit.providers import ProviderError
-from tests.conftest import FakeRegistry
+from tests.conftest import OTHER_MODEL, FakeRegistry
 from tests.test_build import World
 
 COMPOST_Q = "What ratio of browns to greens should a compost pile have?"
@@ -293,3 +294,56 @@ def test_suggest_questions_round_robins_documents() -> None:
         "What does Compost Guide say about temperature?",
     ]
     assert suggest_questions([]) == []
+
+
+async def test_answers_keep_working_between_saving_a_new_search_model_and_rebuilding(
+    built: tuple[World, str, Agent],
+) -> None:
+    world, kb_id, agent = built
+    _, config = world.db.get_config(kb_id)
+    changed = config.model_copy(deep=True)
+    changed.embedding.model = OTHER_MODEL
+    changed.generation.temperature = 0.7
+    world.db.add_config_version(kb_id, changed)
+
+    result = await ask(agent, kb_id, COMPOST_Q)
+    assert result["final"]["outcome"] == "answered"
+    assert trace_of(world, result)["config_version"] == 2  # everything else follows the new settings at once
+    found = await agent.search(kb_id, COMPOST_Q)
+    assert found[0]["file"] == "home-composting-guide.md"
+    golden = [GoldenItem(question=COMPOST_Q, expected_sources=["home-composting-guide.md"])]
+    report = await evaluate(world.db, world.index, world.registry, kb_id, golden)  # type: ignore[arg-type]
+    assert report["metrics"]["hit_at_1"] == 1.0 and any("differ from the built index" in w for w in report["warnings"])
+
+
+async def test_trying_other_settings_and_models_leaves_no_mark(built: tuple[World, str, Agent]) -> None:
+    world, kb_id, agent = built
+    await ask(agent, kb_id, COMPOST_Q)  # answered once, so a cached answer exists
+    _, config = world.db.get_config(kb_id)
+    strict = config.model_copy(deep=True)
+    strict.agent.confidence_threshold = 1.0
+    strict.agent.abstain_message = "Nothing fits."
+    world.db.add_config_version(kb_id, strict)
+    world.db.set_model_price("openai", "big", (2.0, 10.0))
+    traces, cached = len(world.db.list_traces(kb_id, None, 50, 0)), world.db.cache_stats(f"{kb_id}:", 100)
+    calls = len(world.registry.provider.chat_calls)
+
+    then = await agent.try_out(kb_id, COMPOST_Q, version=1)
+    now = await agent.try_out(kb_id, COMPOST_Q)
+    other = await agent.try_out(kb_id, COMPOST_Q, version=1, model=("openai", "big"))
+
+    assert (then["version"], then["outcome"]) == (1, "answered") and "[S1]" in then["answer"]
+    assert then["citations"][0]["file"] == "home-composting-guide.md" and then["cost"] is None
+    assert (now["version"], now["outcome"], now["answer"]) == (2, "abstained", "Nothing fits.")
+    assert (other["provider"], other["model"]) == ("openai", "big")
+    assert other["cost"] == pytest.approx((100 * 2 + other["tokens"]["completion"] * 10) / 1e6)
+    assert len(world.registry.provider.chat_calls) >= calls + 2  # written afresh, not taken from the cache
+    assert len(world.db.list_traces(kb_id, None, 50, 0)) == traces
+    assert world.db.cache_stats(f"{kb_id}:", 100) == cached
+
+
+async def test_trying_a_model_that_fails_says_why(built: tuple[World, str, Agent]) -> None:
+    world, kb_id, agent = built
+    world.registry.provider.fail_chat = ProviderError("model 'nope' not found")
+    result = await agent.try_out(kb_id, COMPOST_Q, model=("ollama", "nope"))
+    assert (result["outcome"], result["error"]) == ("error", "model 'nope' not found")

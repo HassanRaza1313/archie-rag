@@ -50,6 +50,9 @@ def default_script(messages: list[dict[str, str]]) -> str:
     return "According to the documents, the answer is described in the first source in detail [S1]."
 
 
+OTHER_MODEL = "wider-model"  # an embedding model whose vectors do not fit an index made with any other
+
+
 class FakeProvider:
     def __init__(self, models: list[str] | None = None, remote: bool = False) -> None:
         self.models = models if models is not None else ["nomic-embed-text:latest", "qwen3.5:9b"]
@@ -64,7 +67,8 @@ class FakeProvider:
         if self.fail_embed:
             raise self.fail_embed
         self.embed_calls += 1
-        return [fake_vector(text) for text in texts]
+        width = [0.0] if model == OTHER_MODEL else []
+        return [fake_vector(text) + width for text in texts]
 
     async def chat(self, messages: list[dict[str, str]], options: ChatOptions) -> AsyncIterator[str]:
         self.chat_calls.append(messages)

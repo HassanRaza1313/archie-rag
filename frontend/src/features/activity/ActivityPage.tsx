@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { TracePanel } from "../../components/TracePanel";
 import {
+  buttonClass,
   Dialog,
   EmptyState,
   ErrorNote,
@@ -114,7 +115,17 @@ export function ActivityPage() {
           </div>
         )}
       </div>
-      <Dialog open={!!traceId} onClose={() => setTraceId(null)} title="How Archie found this" variant="side">
+      <Dialog
+        open={!!traceId}
+        onClose={() => setTraceId(null)}
+        title="How Archie found this"
+        variant="side"
+        footer={
+          <Link to={`${traceId}/compare`} className={buttonClass("secondary")}>
+            Compare Answers…
+          </Link>
+        }
+      >
         {traceId && <TracePanel traceId={traceId} />}
       </Dialog>
     </>

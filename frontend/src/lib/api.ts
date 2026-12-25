@@ -226,6 +226,22 @@ export interface Trace extends TraceSummary {
   };
 }
 
+/** One answer made to compare settings or models; nothing about it is saved. */
+export interface Trial {
+  version: number;
+  provider: string;
+  model: string;
+  outcome: string;
+  answer: string;
+  sources: Source[];
+  citations: Source[];
+  claims: Claim[];
+  verify: string | null;
+  total_ms: number;
+  cost: number | null;
+  error: string | null;
+}
+
 export interface Stats {
   requests: number;
   latency_p50_ms?: number;
@@ -557,7 +573,8 @@ export const api = {
   createKb: (name: string, preset: string, config: Config = {}) =>
     request<KnowledgeBase>("/api/kbs", json({ name, preset, config })),
   deleteKb: (id: string) => request<void>(`/api/kbs/${id}`, { method: "DELETE" }),
-  versions: (id: string) => request<{ version: number; created_at: number }[]>(`/api/kbs/${id}/configs`),
+  versions: (id: string) =>
+    request<{ version: number; index_hash: string; created_at: number }[]>(`/api/kbs/${id}/configs`),
   configVersion: (id: string, version: number) => request<Config>(`/api/kbs/${id}/configs/${version}`),
   saveConfig: (id: string, config: Config) =>
     request<{ version: number; requires_rebuild: boolean }>(`/api/kbs/${id}/configs`, json({ config })),
@@ -584,6 +601,8 @@ export const api = {
       `/api/traces?kb_id=${encodeURIComponent(kbId)}&limit=${limit}${outcome ? `&outcome=${outcome}` : ""}`,
     ),
   trace: (id: string) => request<Trace>(`/api/traces/${id}`),
+  tryOut: (id: string, body: { query: string; version?: number; provider?: string; model?: string }) =>
+    request<Trial>(`/api/kbs/${id}/try`, json(body)),
   stats: (id: string) => request<Stats>(`/api/kbs/${id}/stats`),
   evaluate: (id: string, items: unknown[], version?: number) =>
     request<EvalRun>(`/api/kbs/${id}/eval`, json({ items, version })),

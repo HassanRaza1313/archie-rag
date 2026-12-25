@@ -142,6 +142,13 @@ class ChatBody(BaseModel):
     profile: dict[str, Annotated[str, Field(max_length=300)]] = Field(default_factory=dict, max_length=5)
 
 
+class TryBody(BaseModel):
+    query: str = Field(min_length=1, max_length=4000)
+    version: int | None = None  # default: the current settings
+    provider: str | None = Field(default=None, max_length=100)  # with model: answer with this one instead
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+
+
 class FeedbackBody(BaseModel):
     trace_id: str = Field(min_length=1, max_length=64)
     rating: Literal["up", "down"] | None  # None takes a rating back
@@ -1167,6 +1174,18 @@ def create_app(
     @app.post("/api/kbs/{kb_id}/chat")
     async def chat(kb_id: str, body: ChatBody, context: Ctx) -> StreamingResponse:
         return answer(context, kb_or_404(context, kb_id)["id"], body)
+
+    @app.post("/api/kbs/{kb_id}/try")
+    async def try_out(kb_id: str, body: TryBody, context: Ctx) -> dict[str, Any]:
+        """Answer once with another settings version or model, to compare; nothing is saved."""
+        kb_or_404(context, kb_id)
+        if (body.provider is None) != (body.model is None):
+            raise HTTPException(422, "name both a provider and a model, or neither")
+        model = (body.provider, body.model) if body.provider and body.model else None
+        try:
+            return await context.agent.try_out(kb_id, body.query, body.version, model)
+        except KeyError as exc:
+            raise HTTPException(404, "version not found") from exc
 
     @app.delete("/api/kbs/{kb_id}/sessions/{session_id}", status_code=204)
     async def clear_session(kb_id: str, session_id: str, context: Ctx) -> None:

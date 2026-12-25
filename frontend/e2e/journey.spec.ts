@@ -98,6 +98,30 @@ test("a paid model's price shows what answers cost", async ({ page, request }) =
   await page.screenshot({ path: "test-results/costs.png", fullPage: true });
 });
 
+test("a past question is asked again on the old and the new settings, side by side", async ({ page }) => {
+  await page.goto(chatbot.replace(/\/ask.*$/, "/manage/activity"));
+  await page.getByRole("button", { name: QUESTION }).first().click();
+  await page.getByRole("link", { name: "Compare Answers…" }).click();
+  await expect(page.getByLabel("Question", { exact: true })).toHaveValue(QUESTION);
+
+  // Asked on version 1; version 2 answers with the paid model.
+  await page.getByRole("button", { name: "Ask Both" }).click();
+  const first = page.getByRole("region", { name: "First answer" });
+  const second = page.getByRole("region", { name: "Second answer" });
+  await expect(first.getByText(/According to the documents/)).toBeVisible();
+  await expect(second.getByText(/According to the documents/)).toBeVisible();
+  await expect(second.getByText(/big-1 · .* · \$0\.\d+/)).toBeVisible();
+  await expect(first.getByText("big-1")).toHaveCount(0);
+  await page.screenshot({ path: "test-results/compare.png", fullPage: true });
+
+  await second.getByRole("button", { name: "Show source S1" }).first().click();
+  await expect(page.getByRole("dialog", { name: /Source S1/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await second.getByLabel("Second answer: settings").selectOption("1");
+  await expect(second.getByText("The answer will appear here.")).toBeVisible(); // no stale answer under new settings
+  await expect(page.getByText("Both sides are the same.", { exact: false })).toBeVisible();
+});
+
 test("a file that couldn't be read is fixed and tried again", async ({ page, request }) => {
   const made = await request.post("/api/kbs", {
     data: { name: "Notices", config: { source: { type: "uploads" } } },

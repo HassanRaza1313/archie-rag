@@ -254,7 +254,7 @@ class Agent:
         if kb is None:
             yield {"type": "error", "message": "knowledge base not found"}
             return
-        version, config = await asyncio.to_thread(self.db.get_config, kb_id)
+        version, config = await asyncio.to_thread(self.db.serving_config, kb_id)
         trace = Trace(
             kb_id,
             version,
@@ -262,6 +262,64 @@ class Agent:
             request.session_id,
             level=config.telemetry.level,
         )
+        try:
+            async for event in self._events(kb, config, request, trace):
+                yield event
+        finally:
+            self._price(trace, config)
+            self._finish(trace)
+
+    async def try_out(
+        self, kb_id: str, query: str, version: int | None = None, model: tuple[str, str] | None = None
+    ) -> dict[str, Any]:
+        """Answer a question with another settings version or (provider, model), leaving no mark.
+
+        Nothing is remembered or reused, and it is not counted in Activity: it is a test, not a visitor's question.
+        """
+        kb = await asyncio.to_thread(self.db.get_kb, kb_id)
+        if kb is None:
+            raise KeyError(kb_id)
+        used, config = await asyncio.to_thread(self.db.serving_config, kb_id, version)
+        provider, name = model or (config.generation.provider, config.generation.model)
+        config = config.model_copy(
+            update={
+                "cache": config.cache.model_copy(update={"enabled": False}),
+                "generation": config.generation.model_copy(update={"provider": provider, "model": name}),
+            }
+        )
+        trace = Trace(kb_id, used, "", model=name)
+        answer, error, done = "", None, {}
+        sources: list[dict[str, Any]] = []
+        async for event in self._events(kb, config, ChatRequest(query), trace):
+            if event["type"] == "token":
+                answer += event["text"]
+            elif event["type"] == "sources":
+                sources = event["sources"]
+            elif event["type"] == "error":
+                error = (trace.error or {}).get("message") or event["message"]
+            elif event["type"] == "done":
+                done = event
+        self._price(trace, config)
+        return {
+            "version": used,
+            "provider": provider,
+            "model": name,
+            "outcome": trace.outcome,
+            "answer": answer.strip(),
+            "sources": sources,
+            "citations": done.get("citations", []),
+            "claims": done.get("claims", []),
+            "verify": trace.verify,
+            "total_ms": round(trace.elapsed_ms(), 1),
+            "tokens": trace.tokens,
+            "cost": trace.cost,
+            "error": error,
+        }
+
+    async def _events(
+        self, kb: dict[str, Any], config: KnowledgeBaseConfig, request: ChatRequest, trace: Trace
+    ) -> AsyncIterator[Event]:
+        """The answer as it is made, with every failure turned into an error event."""
         targets = await asyncio.to_thread(self._targets, kb, config, trace)
         if not targets:
             trace.outcome = "error"
@@ -270,7 +328,6 @@ class Agent:
             if config.retrieval.groups:
                 message = "Build this chatbot, or the chatbots it searches, first."
             yield {"type": "error", "message": message, "trace_id": trace.id}
-            self._finish(trace)
             return
         current_stage = "prepare"
         try:
@@ -288,20 +345,20 @@ class Agent:
             trace.outcome = "error"
             trace.error = {"stage": current_stage, "type": type(exc).__name__, "message": str(exc)[:500]}
             yield {"type": "error", "message": "Something went wrong; see the trace for details.", "trace_id": trace.id}
-        finally:
-            price = self.db.model_price(config.generation.provider, config.generation.model)
-            if price:  # at today's price, so a later change leaves past answers as they were
-                sent = trace.tokens.get("prompt", 0) + trace.helper_tokens[0]
-                written = trace.tokens.get("completion", 0) + trace.helper_tokens[1]
-                trace.cost = round((sent * price["input"] + written * price["output"]) / 1_000_000, 8)
-            self._finish(trace)
+
+    def _price(self, trace: Trace, config: KnowledgeBaseConfig) -> None:
+        price = self.db.model_price(config.generation.provider, config.generation.model)
+        if price:  # at today's price, so a later change leaves past answers as they were
+            sent = trace.tokens.get("prompt", 0) + trace.helper_tokens[0]
+            written = trace.tokens.get("completion", 0) + trace.helper_tokens[1]
+            trace.cost = round((sent * price["input"] + written * price["output"]) / 1_000_000, 8)
 
     async def search(self, kb_id: str, query: str) -> list[dict[str, Any]]:
         """The passages an answer would be written from, without writing one."""
         kb = await asyncio.to_thread(self.db.get_kb, kb_id)
         if kb is None:
             return []
-        version, config = await asyncio.to_thread(self.db.get_config, kb_id)
+        version, config = await asyncio.to_thread(self.db.serving_config, kb_id)
         trace = Trace(kb_id, version, "")  # collects notes; a search is not a chat, so it is not kept
         targets = await asyncio.to_thread(self._targets, kb, config, trace)
         memo: dict[tuple[str, ...], list[list[float] | None]] = {}
