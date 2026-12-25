@@ -1,0 +1,100 @@
+name: measured
+
+# Slow checks against real parts: a real language model answers, and many people ask at once.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+  pull_request:
+    paths:
+      - bench/live.py
+      - bench/stand_in_model.py
+      - .github/workflows/measured.yml
+      - backend/src/ragkit/agent.py
+      - backend/src/ragkit/providers.py
+      - backend/src/ragkit/retrieval.py
+
+concurrency:
+  group: measured-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # stops at the first failure inside a pipe too
+
+permissions:
+  contents: read
+
+env:
+  RAG_DATA_ROOTS: ${{ github.workspace }}/data
+  RAG_PORT: "8000"
+
+jobs:
+  real-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      ollama:
+        image: ollama/ollama:0.40.26
+        ports: ["11434:11434"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+        working-directory: backend
+      - name: Get a small model and the default search model
+        run: |
+          for model in qwen3.5:2b nomic-embed-text; do
+            curl -fsS --retry 3 http://127.0.0.1:11434/api/pull -d "{\"model\": \"$model\", \"stream\": false}"
+          done
+      - name: Start Archie
+        working-directory: backend
+        run: |
+          uv run --frozen ragkit serve --with-worker > "$RUNNER_TEMP/archie.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8000/api/system/health
+      - name: It reads the sample documents and answers from them, or declines
+        working-directory: backend
+        run: uv run --frozen python ../bench/live.py ask --model qwen3.5:2b
+      - if: always()
+        run: grep -vE "GET /api/(jobs|system)" "$RUNNER_TEMP/archie.log" | tail -80
+
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      qdrant:
+        image: qdrant/qdrant:v1.20.0
+        ports: ["6333:6333"]
+    env:
+      RAG_QDRANT_MODE: server
+      RAG_QDRANT_URL: http://127.0.0.1:6333
+      RAG_OLLAMA_URL: http://127.0.0.1:8899
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+          python-version: "3.12"
+      - run: uv sync --frozen --extra dev
+        working-directory: backend
+      - name: Start Archie with a stand-in model that writes 50 words a second
+        working-directory: backend
+        run: |
+          uv run --frozen python ../bench/stand_in_model.py 8899 &
+          uv run --frozen ragkit serve --with-worker > "$RUNNER_TEMP/archie.log" 2>&1 &
+          curl -fsS --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null http://127.0.0.1:8000/api/system/health
+      - name: 1, 8 and 32 people ask over 1,000 documents
+        working-directory: backend
+        run: |
+          nproc; free -g | head -2
+          uv run --frozen python ../bench/live.py corpus ../data/sources/offices 1000
+          uv run --frozen python ../bench/live.py load --model stand-in --path "$GITHUB_WORKSPACE/data/sources/offices" \
+            --embedding fastembed/BAAI/bge-small-en-v1.5 --users 1,8,32 --seconds 30 --max-first 5 | tee "$RUNNER_TEMP/load.md"
+          cat "$RUNNER_TEMP/load.md" >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        run: |
+          grep "chat rid" "$RUNNER_TEMP/archie.log" | tail -20
+          grep -E " (ERROR|WARNING) " "$RUNNER_TEMP/archie.log" | tail -20 || true
