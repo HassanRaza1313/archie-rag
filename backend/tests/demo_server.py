@@ -56,6 +56,10 @@ def main(port: int) -> None:
             "City,Month,Revenue\nBerlin,2025-01,$1200.50\nParis,2025-01,$2500\nBerlin,2025-02,$800\nTotal,,$4500.50\n"
         )
         (root / "data" / "sample" / "sales.csv").write_text(sales, encoding="utf-8")
+        (root / "data" / "sample" / "hr").mkdir()
+        (root / "data" / "sample" / "hr" / "night-shifts.md").write_text(
+            "# Night shifts\n\n## Allowance\n\nThe night shift allowance is 18 percent of the hourly wage.\n"
+        )
         settings = Settings(
             state_dir=root / "state",
             data_roots=[root / "data"],

@@ -25,6 +25,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ragkit import claims, tables
+from ragkit.access import MANAGER, STRANGER, Hidden, Reader, hidden_from, view_key
 from ragkit.cache import AnswerCache, scope_key
 from ragkit.config import KnowledgeBaseConfig
 from ragkit.index import VectorIndex
@@ -94,6 +95,7 @@ class Target:
     collection: str
     config: KnowledgeBaseConfig  # the group's built settings, with the asking chatbot's ranking and context
     index_hash: str
+    hidden: Hidden  # what this reader may not see of it
 
 
 @dataclass
@@ -103,6 +105,7 @@ class ChatRequest:
     filters: dict[str, Any] = field(default_factory=dict)
     profile: dict[str, str] = field(default_factory=dict)
     history: list[tuple[str, str]] | None = None  # (question, answer) pairs from a client that keeps its own
+    reader: Reader = STRANGER
 
 
 def is_referential(question: str) -> bool:
@@ -290,7 +293,7 @@ class Agent:
         trace = Trace(kb_id, used, "", model=name)
         answer, error, done = "", None, {}
         sources: list[dict[str, Any]] = []
-        async for event in self._events(kb, config, ChatRequest(query), trace):
+        async for event in self._events(kb, config, ChatRequest(query, reader=MANAGER), trace):
             if event["type"] == "token":
                 answer += event["text"]
             elif event["type"] == "sources":
@@ -320,7 +323,7 @@ class Agent:
         self, kb: dict[str, Any], config: KnowledgeBaseConfig, request: ChatRequest, trace: Trace
     ) -> AsyncIterator[Event]:
         """The answer as it is made, with every failure turned into an error event."""
-        targets = await asyncio.to_thread(self._targets, kb, config, trace)
+        targets = await asyncio.to_thread(self._targets, kb, config, trace, request.reader)
         if not targets:
             trace.outcome = "error"
             trace.error = {"stage": "prepare", "type": "NotBuilt", "message": "build the knowledge base first"}
@@ -353,14 +356,14 @@ class Agent:
             written = trace.tokens.get("completion", 0) + trace.helper_tokens[1]
             trace.cost = round((sent * price["input"] + written * price["output"]) / 1_000_000, 8)
 
-    async def search(self, kb_id: str, query: str) -> list[dict[str, Any]]:
+    async def search(self, kb_id: str, query: str, reader: Reader = STRANGER) -> list[dict[str, Any]]:
         """The passages an answer would be written from, without writing one."""
         kb = await asyncio.to_thread(self.db.get_kb, kb_id)
         if kb is None:
             return []
         version, config = await asyncio.to_thread(self.db.serving_config, kb_id)
         trace = Trace(kb_id, version, "")  # collects notes; a search is not a chat, so it is not kept
-        targets = await asyncio.to_thread(self._targets, kb, config, trace)
+        targets = await asyncio.to_thread(self._targets, kb, config, trace, reader)
         memo: dict[tuple[str, ...], list[list[float] | None]] = {}
         vectors: dict[str, list[list[float] | None]] = {
             t.kb_id: await self._embed(t.config, [query], memo) if t.config.retrieval.mode != "keyword" else [None]
@@ -371,11 +374,14 @@ class Agent:
         result = await self._retrieve_all([query], vectors, targets, config, reranker, None, candidates)
         return [source_label(i, c, old_before(config)) for i, c in enumerate(result.selected, start=1)]
 
-    def _targets(self, kb: dict[str, Any], config: KnowledgeBaseConfig, trace: Trace) -> list[Target]:
+    def _targets(self, kb: dict[str, Any], config: KnowledgeBaseConfig, trace: Trace, reader: Reader) -> list[Target]:
         targets = []
         own = kb["active_collection"]
         if own and not (config.retrieval.groups and not self.db.collection_stats(own).get("chunks")):
-            targets.append(Target(kb["id"], kb["name"], kb["active_collection"], config, kb["built_index_hash"] or ""))
+            hidden = hidden_from(self.db, kb, reader)
+            targets.append(
+                Target(kb["id"], kb["name"], kb["active_collection"], config, kb["built_index_hash"] or "", hidden)
+            )
         for group_id in dict.fromkeys(config.retrieval.groups):
             group = self.db.get_kb(group_id) if group_id != kb["id"] else None
             if group is None or not group["active_collection"] or group["built_version"] is None:
@@ -385,7 +391,8 @@ class Agent:
             # The group's own search settings fit its index; ranking and context follow the asking chatbot.
             merged = built.model_copy(update={"rerank": config.rerank, "context": config.context})
             collection, index_hash = group["active_collection"], group["built_index_hash"]
-            targets.append(Target(group_id, group["name"], collection, merged, index_hash))
+            hidden = hidden_from(self.db, group, reader)  # each group's own rules
+            targets.append(Target(group_id, group["name"], collection, merged, index_hash, hidden))
         return targets
 
     async def _profile(self, target: Target) -> Profile:
@@ -471,6 +478,8 @@ class Agent:
         if config.retrieval.groups:  # an answer also depends on every group's index
             index_hash = hashlib.sha256("|".join(f"{t.kb_id}:{t.index_hash}" for t in targets).encode()).hexdigest()
         scope = scope_key(kb["id"], index_hash, config.query_fingerprint())
+        if view := view_key([t.hidden for t in targets]):
+            scope += f":{view}"
         # The cache writes questions down, so it follows the same choice. One naming a person rarely comes twice anyway.
         private = not config.keeps_questions() or (
             config.telemetry.questions == "redacted" and redact(question, config.privacy.detectors) != question
@@ -698,6 +707,7 @@ class Agent:
                     reranker=reranker,
                     filters=filters,
                     candidates=candidates,
+                    hidden=target.hidden,
                 )
                 for i, target in jobs
             )
@@ -752,7 +762,7 @@ class Agent:
                     for t in targets
                     if self.index.tables.has(t.collection)
                 ]
-                workspace = await asyncio.to_thread(tables.Workspace, files, hidden)
+                workspace = await asyncio.to_thread(tables.Workspace, files, hidden, [t.hidden for t in targets])
                 if not workspace.views:
                     return None
                 described = await asyncio.to_thread(workspace.describe, question)

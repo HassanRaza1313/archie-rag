@@ -46,6 +46,7 @@ const ACTIONS: Record<string, string> = {
   "DELETE /api/connections/{connection_id}": "removed a model provider",
   "POST /api/source-accounts": "added a source account",
   "DELETE /api/source-accounts/{account_id}": "removed a source account",
+  "PUT /api/kbs/{kb_id}/access": "changed who sees which documents",
   "PUT /api/kbs/{kb_id}/golden": "changed test questions",
   "POST /api/kbs/{kb_id}/golden/draft": "drafted test questions",
 };

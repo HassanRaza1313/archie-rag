@@ -63,6 +63,7 @@ backend/src/ragkit/
   jobs.py         build pipeline and worker loop
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
   tables.py       spreadsheets and record fields as tables; the sandboxed query behind exact figures
+  access.py       who may see which folders
   otel.py         optional OpenTelemetry export of request traces
   pages.py        the original page behind a passage, marked; document dates
   isolation.py    memory cap and stop button for child processes that read untrusted files
@@ -349,6 +350,11 @@ removed. Validation before a build only checks the account choice and the locati
   can't take the API down. A passage id only opens that passage's own pages, from the asking chatbot or one it
   searches, and only while the file still matches what was indexed. Shared links show passages, never pages.
 - API binds to 127.0.0.1; a non-loopback bind needs `RAG_API_KEY` (bearer auth on every route except health).
+- Document permissions (C3, `access.py`): rules name a folder and the people who may see it. Every question carries a
+  `Reader`; the default is a stranger, so a caller that forgets it hides documents instead of showing them. The limit is
+  a filter inside the vector search and is asked again of each result, separate from the user's own filters, which a
+  retry may drop. Tables, page images, suggested questions and grouped chatbots apply it too, and cached answers are
+  shared only between people who see the same.
 - Single sign-on (`sso.py`): OpenID Connect authorization code flow with PKCE. State, nonce and verifier travel in an
   encrypted, HttpOnly, 10-minute cookie, so any API process can finish a sign-in and only the browser that started it
   can. ID tokens are checked for signature (public-key algorithms only), issuer, audience, expiry, nonce and `azp`.
@@ -457,6 +463,7 @@ shortcut: query embeddings, index builds and quality runs are not priced; add th
 | `GET /api/system/folders?path=` | Folder picker: one level inside the allowed data roots, with supported-file counts |
 | `GET /api/setup/models?preset=` | Whether a preset's models are installed; Archie's built-in search model as a fallback |
 | `DELETE /api/kbs/{id}/sessions/{sid}` | Forget a conversation |
+| `GET/PUT /api/kbs/{id}/access` | Folders only some people may see (owners) |
 | `GET /api/kbs/{id}/questions.csv`, `DELETE /api/kbs/{id}/questions` | Export what is kept of the questions; delete it all (owners) |
 | `GET /api/traces`, `GET /api/traces/{id}`, `GET /api/kbs/{id}/stats` | Telemetry |
 | `GET /api/kbs/{id}/suggestions` | Starter questions drawn from the indexed sections |

@@ -15,6 +15,8 @@ import re
 import secrets
 from dataclasses import dataclass
 
+from ragkit.access import STRANGER, Reader
+
 ROLES = ("viewer", "editor", "owner")
 SESSION_DAYS = 14
 INVITE_DAYS = 7
@@ -33,6 +35,7 @@ _VIEWER = re.compile(
 # Provider keys are owner business: only owners add or remove model connections.
 _OWNER = re.compile(
     r"[A-Z]+ /api/(users|audit|keys|sign-in-services)(/.*)?|DELETE /api/kbs/[^/]+(/questions)?"
+    r"|[A-Z]+ /api/kbs/[^/]+/access"
     r"|(POST|DELETE) /api/(connections|source-accounts)(/.*)?"
     r"|PUT /api/prices"
 )
@@ -65,6 +68,13 @@ def key_allows(method: str, path: str, kb_id: str) -> bool:
         or path.startswith(f"/api/kbs/{kb_id}/")
         or bool(_KEY_GLOBAL.fullmatch(f"{method} {path}"))
     )
+
+
+def reader_of(identity: Identity | None) -> Reader:
+    """Whoever manages documents sees them all; everyone else sees what the access rules leave them."""
+    if identity is None:
+        return STRANGER
+    return Reader(identity.user_id, sees_all=rank(identity.role) >= rank("editor"))
 
 
 def rank(role: str) -> int:

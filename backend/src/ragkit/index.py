@@ -166,10 +166,14 @@ class VectorIndex:
         limit: int,
         filters: dict[str, Any] | None = None,
         search_ef: int = 64,
+        hidden: Sequence[str] = (),
     ) -> tuple[list[Hit], list[Hit]]:
         """Run the dense and keyword queries in one round trip; returns (dense hits, keyword hits)."""
         query_filter = _build_filter(filters) or models.Filter()
         query_filter.must_not = [models.FieldCondition(key="excluded", match=models.MatchValue(value=True))]
+        if hidden:
+            unseen = models.FieldCondition(key="document_uri", match=models.MatchAny(any=list(hidden)))
+            query_filter.must_not.append(unseen)
         requests, kinds = [], []
         if dense is not None:
             params = models.SearchParams(hnsw_ef=search_ef) if self.mode == "server" else None  # embedded: exact

@@ -121,6 +121,12 @@ CREATE TABLE IF NOT EXISTS traces (
     data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS traces_kb_time ON traces(kb_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS access_rules (  -- folders only some people may see (access.py)
+    kb_id TEXT NOT NULL REFERENCES knowledge_bases(id) ON DELETE CASCADE,
+    folder TEXT NOT NULL,
+    people TEXT NOT NULL,  -- JSON: user ids
+    PRIMARY KEY (kb_id, folder)
+);
 CREATE TABLE IF NOT EXISTS golden_sets (
     kb_id TEXT PRIMARY KEY REFERENCES knowledge_bases(id) ON DELETE CASCADE,
     items TEXT NOT NULL,
@@ -758,6 +764,18 @@ class Database:
         prefix = f"{kb_id}:"
         for table, column in (("answer_cache", "scope"), ("conversation_turns", "session_key")):
             conn.execute(f"DELETE FROM {table} WHERE substr({column}, 1, ?) = ?", (len(prefix), prefix))  # noqa: S608
+
+    # Folders only some people may see
+
+    def access_rules(self, kb_id: str) -> list[dict[str, Any]]:
+        rows = self._all("SELECT folder, people FROM access_rules WHERE kb_id = ? ORDER BY folder", (kb_id,))
+        return [{"folder": row["folder"], "people": json.loads(row["people"])} for row in rows]
+
+    def set_access_rules(self, kb_id: str, rules: dict[str, list[str]]) -> None:
+        with self.transaction() as conn:
+            conn.execute("DELETE FROM access_rules WHERE kb_id = ?", (kb_id,))
+            for folder, people in rules.items():
+                conn.execute("INSERT INTO access_rules VALUES (?, ?, ?)", (kb_id, folder, json.dumps(people)))
 
     # Golden sets and their runs
 

@@ -15,10 +15,12 @@ import json
 import re
 import sqlite3
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+
+from ragkit.access import Hidden
 
 MAX_ROWS = 200_000  # per sheet; a longer one is left to search, because a partial table gives wrong totals
 MAX_COLUMNS = 200
@@ -329,8 +331,11 @@ class View:
 class Workspace:
     """The tables of some indexes, open for one question. ``hidden`` holds (uri, content hash) pairs to leave out."""
 
-    def __init__(self, collections: list[tuple[str, Path]], hidden: set[tuple[str, str]]) -> None:
-        """``collections`` pairs a chatbot's name with its table file."""
+    def __init__(
+        self, collections: list[tuple[str, Path]], hidden: set[tuple[str, str]], unseen: Sequence[Hidden] = ()
+    ) -> None:
+        """``collections`` pairs a chatbot's name with its table file; ``unseen`` is what the reader may not see."""
+        self._unseen = unseen
         self.views: list[View] = []
         self._conn = sqlite3.connect(":memory:", check_same_thread=False, uri=True)
         try:
@@ -354,7 +359,7 @@ class Workspace:
             f"FROM {schema}._tables ORDER BY id"
         ).fetchall()
         for table_id, uri, content_hash, file, sheet, date, columns_json, units_json, count in rows:
-            if (uri, content_hash) in hidden:
+            if (uri, content_hash) in hidden or any(rule.covers(uri) for rule in self._unseen):
                 continue
             columns, units = json.loads(columns_json), json.loads(units_json)
             stem = Path(file).stem
@@ -368,7 +373,11 @@ class Workspace:
 
     def _add_records(self, schema: str, group: str, hidden: set[tuple[str, str]]) -> None:
         rows = self._conn.execute(f"SELECT uri, content_hash, fields FROM {schema}._records").fetchall()  # noqa: S608
-        shown = [(uri, json.loads(fields)) for uri, digest, fields in rows if (uri, digest) not in hidden]
+        shown = [
+            (uri, json.loads(fields))
+            for uri, digest, fields in rows
+            if (uri, digest) not in hidden and not any(rule.covers(uri) for rule in self._unseen)
+        ]
         keys = list(dict.fromkeys(key for _, fields in shown for key in fields))[:MAX_COLUMNS]
         if not keys:
             return

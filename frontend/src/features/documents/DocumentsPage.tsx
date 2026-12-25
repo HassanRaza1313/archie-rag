@@ -16,6 +16,8 @@ import {
 } from "../../components/ui";
 import { ApiError, api, type DocumentChunk, type IndexedDocument } from "../../lib/api";
 import { pages, relativeTime } from "../../lib/format";
+import { can, useMe } from "../account/auth";
+import { LimitedFolders } from "./LimitedFolders";
 
 export const READERS: Record<string, string> = { fast: "Text reader", layout: "Layout reader" };
 
@@ -50,6 +52,7 @@ function problems(document: IndexedDocument): string[] {
 }
 
 function DocumentList({ kbId }: { kbId: string }) {
+  const me = useMe();
   const documents = useQuery({ queryKey: ["documents", kbId], queryFn: () => api.documents(kbId) });
   const notBuilt = documents.error instanceof ApiError && documents.error.status === 409;
   const sorted = [...(documents.data ?? [])].sort(
@@ -112,6 +115,7 @@ function DocumentList({ kbId }: { kbId: string }) {
             </table>
           </div>
         )}
+        {sorted.length > 0 && can(me.data, "owner") && <LimitedFolders kbId={kbId} />}
       </div>
     </>
   );

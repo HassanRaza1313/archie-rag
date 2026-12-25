@@ -19,6 +19,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
   by side, with their time and cost.
 - Single sign-on with Google, Microsoft, Okta or any OpenID Connect service, set up by an owner under People. People
   you added get in with their work account; you can also let a whole email domain join.
+- **Limited folders** (Documents): an owner chooses which people get answers from a folder. For everyone else, shared
+  links and "ask" keys, it is never searched, calculated from, cited or suggested.
 - **Keep questions** (Settings › Telemetry): never, without personal data (the default) or word for word. Activity can
   export the kept questions as a spreadsheet, and an owner can delete everything asked.
 - Fixed: the answer cache kept questions word for word, for ever, and even with the minimal record level. It now follows

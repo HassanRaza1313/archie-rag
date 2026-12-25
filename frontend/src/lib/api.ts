@@ -328,6 +328,18 @@ export interface Me {
   user: { id: string; email: string; name: string; has_password: boolean } | null;
 }
 
+/** Folders only some people may see; editors and owners always see them. */
+export interface AccessRule {
+  folder: string;
+  people: string[];
+}
+
+export interface Access {
+  /** `documents` counts what the rule covers now: 0 when the folder was renamed. */
+  rules: (AccessRule & { documents: number })[];
+  folders: string[];
+}
+
 export type SignInKind = "google" | "microsoft" | "okta" | "other";
 
 export interface SignInService {
@@ -634,6 +646,9 @@ export const api = {
     request<TraceSummary[]>(
       `/api/traces?kb_id=${encodeURIComponent(kbId)}&limit=${limit}${outcome ? `&outcome=${outcome}` : ""}`,
     ),
+  access: (kbId: string) => request<Access>(`/api/kbs/${kbId}/access`),
+  setAccess: (kbId: string, rules: AccessRule[]) =>
+    request<Access>(`/api/kbs/${kbId}/access`, { ...json({ rules }), method: "PUT" }),
   exportQuestions: (kbId: string, name: string) => download(`/api/kbs/${kbId}/questions.csv`, `${name} questions.csv`),
   eraseQuestions: (kbId: string) => request<void>(`/api/kbs/${kbId}/questions`, { method: "DELETE" }),
   trace: (id: string) => request<Trace>(`/api/traces/${id}`),
