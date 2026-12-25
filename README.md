@@ -32,7 +32,10 @@ retrieved and decided. (The Python package and CLI are called `ragkit`.)
   layout reader (Docling's layout and table-structure models). Each document is split by its shape: by headings,
   per section for FAQs and clauses, per slide, by table rows, or without the references list for papers.
 - **Search that finds the right passage.** Optional build-time enrichment writes context, likely questions and
-  keywords for each passage (contextual retrieval); answers get the text around each hit (small-to-big).
+  keywords for each passage (contextual retrieval); answers get the text around each hit (small-to-big). A passage that
+  names another document brings that one along, and people can limit a question to a folder or a kind of document.
+- **Many languages.** Ranking and the answer check are measured in nine, from German to Arabic, Hindi and Chinese;
+  multilingual models step in by themselves.
 - **Inspect and fix ingestion.** A Documents page shows how every file was read and split, flags the ones likely
   misread, and lets you edit or exclude passages; edits are searchable at once and survive rebuilds.
 - **Share it.** One switch gives a chatbot a link anyone can ask, and a one-line snippet puts it on any
@@ -58,7 +61,7 @@ retrieved and decided. (The Python package and CLI are called `ragkit`.)
 - **One front door over many collections.** A chatbot can also search other chatbots; a local router sends each
   question to the likely ones, searches several when unsure, and shows its reasoning in the trace.
 - **Runs anywhere.** Plain local code, split Docker services, or one all-in-one container. Embedded or server
-  Qdrant. Several API processes on one machine, and `rag backup` / `rag restore` for one-file backups.
+  Qdrant. Several API processes on one machine, or several machines with PostgreSQL and a Helm chart, and `rag backup` / `rag restore` for one-file backups.
 
 ## Quick start
 

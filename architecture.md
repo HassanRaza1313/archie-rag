@@ -243,6 +243,18 @@ LLM calls per request are capped: condense ≤ 1, decompose ≤ 1, rewrite ≤ m
    best hit first, while the token budget allows; the chunker's repeated overlap is removed when joining.
 6. Confidence = top relevance, +0.05 when two of the top three come from the same section.
 
+**References between documents.** When the search found enough to answer from, and a found passage contains another
+document's full title (two words or more) or file name, up to three such documents are searched with the question plus
+the sentence that names them, and each adds its best passage if the token budget allows. The reader's folder rules and
+the question's filters apply there too. This is the graph expansion of the plan (F6) without a stored graph: company
+documents refer to each other by name, so no model has to extract entities at build time.
+
+`bench/two_step.py` measures it on ten pairs of documents among 150 similar ones: both documents found for 6 of 10
+questions, 1 of 10 without it. The other four fail earlier, because the ranking model scores the first document too low.
+Giving the ranker each passage's title raised that to 8 of 10, but questions with no answer were then declined 4 times
+in 10 instead of 6, so it was left out. (These declines are the search's alone; the chat model and the claim check
+come after it.)
+
 ### 6.2 Prompt and privacy
 Sources are delimited and labelled as reference data, not instructions. Redaction (§7) applies to sources sent
 to a remote model by default (`auto`); the user's own question is not redacted before the model, only before

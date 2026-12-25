@@ -1,6 +1,6 @@
 # Plan — Configurable Agentic RAG Framework
 
-> Status: **0.1.0 released December 2026** (see [CHANGELOG.md](CHANGELOG.md)); M9 partly done (§9); next in §11's order. Companion docs: [architecture.md](architecture.md)
+> Status: **0.2.0, December 2026** (see [CHANGELOG.md](CHANGELOG.md)); everything in §11's order is built, except what is marked deferred. Companion docs: [architecture.md](architecture.md)
 > (as built, including every deviation from this plan) and [setup.md](setup.md) (how to run it).
 > Working name for the package is `ragkit`; rename freely.
 
@@ -147,7 +147,7 @@ Stretch (after M9): DOCX/HTML parsers, more data sources (S3, Confluence, ShareP
 | M6 API | Done | REST + SSE, API key, limits, filter allowlist, upload checks |
 | M7 Frontend | Done | Five screens, responsive, light/dark; verified in a browser end to end |
 | M8 Containers & scripts | Built, not run here | No Docker on the build machine; CI builds and smoke-tests the images |
-| M9 Docs & hardening | Partly | Docs and browser journey tests done; a load test and a real-Ollama run every week too (`measured.yml`) |
+| M9 Docs & hardening | Done | Docs and browser journey tests done; a load test and a real-Ollama run every week too (`measured.yml`) |
 
 Built since these milestones, and part of 0.1.0: phase A, the security and scale cycles (§10), and F1 to F4, G1 to
 G3 and H2 (§11). Tests, lint, format and type checks run in CI on every push.
@@ -175,7 +175,7 @@ worse); F4 connectors with incremental sync (Jira, Confluence, SharePoint/OneDri
 Drive, read-only databases, websites) that keep their fields as structured data (done: scheduled sync for every
 source, websites, S3, read-only databases, Confluence, Jira, SharePoint/OneDrive, Google Drive and Notion, with
 accounts owners add once and C4 screening; H2 scoped keys done); F5 structured answers (filters and
-counts from fields, done; a separate entity layer waits with E5, fields already cover named records); F6 optional graph expansion. Postgres, the load test and single sign-on
+counts from fields, done; a separate entity layer waits with E5, fields already cover named records); F6 graph expansion (done as following references between documents, without a stored graph: architecture.md §6.1). Postgres, the load test and single sign-on
 follow F4. The order was refined by the ideas review in §11.
 
 **Done in the scale cycle:** B1 for one machine (conversation memory and rate limits in the database, so several
@@ -284,4 +284,4 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 
 **Order:** F3 groups and router (done); G1, G2 and G3 (done; they measure quality before connectors bring volume); F4 connectors
 with C4 and H2 (done); H1 and E1 (done); G4 and G5 (done); F5 with spreadsheet tables (done); H3 to H8 (done); G6, B1 Postgres and
-SSO (done); then F6.
+SSO (done); F6 (done). E5, a stored graph and entity layer, stays deferred until real questions show the need.
