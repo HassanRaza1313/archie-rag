@@ -40,6 +40,9 @@ jobs:
           target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: ${{ github.ref_type == 'tag' }}
+          # What is inside each image and how it was built, attached to it in the registry.
+          sbom: true
+          provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           # Published images read every supported format.
@@ -49,3 +52,15 @@ jobs:
             INSTALL_AUDIO=true
           cache-from: type=gha,scope=${{ matrix.target }}
           cache-to: type=gha,mode=max,scope=${{ matrix.target }}
+
+  chart:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package the Helm chart, and publish it on a tag
+        run: |
+          helm package deploy/helm/archie --destination dist
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+            helm push dist/archie-*.tgz "oci://ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts"
+          fi

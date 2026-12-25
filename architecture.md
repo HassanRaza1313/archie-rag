@@ -70,7 +70,7 @@ backend/src/ragkit/
   cli.py          ragkit serve | worker | kb | eval | backup | restore | doctor
 backend/tests/    unit, integration (embedded Qdrant), agent scenarios, API, CLI
 frontend/src/     lib/ (typed API client, schema → form model), components/, features/<screen>/
-deploy/           Dockerfile (targets api, ui, aio), nginx template, compose (+ gpu, release overrides)
+deploy/           Dockerfile (targets api, ui, aio), nginx template, compose (+ gpu, release overrides), helm/archie (Kubernetes)
 scripts/          rag.sh / rag.ps1 (same commands), double-click launchers
 data/             sources/sample (public sample corpus), eval/sample-golden.jsonl
 ```
@@ -337,6 +337,8 @@ removed. Validation before a build only checks the account choice and the locati
 
 ## 7. Security and privacy
 
+- Every built-in reader is fed damaged and exhausting files in CI (`tests/test_malformed.py`): it must read them or
+  refuse them, quickly, and never crash.
 - A model writes the query behind a calculated figure, so the query is treated as hostile. It runs in SQLite over files
   opened read-only, through views, under an authorizer that refuses everything but reading those views, with a
   5-second limit. Documents with edited or excluded passages are left out of the views.

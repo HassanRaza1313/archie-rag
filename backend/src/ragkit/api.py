@@ -307,7 +307,7 @@ def create_app(
         guarded = (
             (path.startswith(("/api/", "/v1/", "/mcp")) or path == "/metrics")
             and method != "OPTIONS"
-            and path != "/api/system/health"
+            and path not in ("/api/system/health", "/api/system/ready")
             and not path.startswith(("/api/share/", "/api/auth/"))  # a share token or sign-in is the credential
         )
         identity = await asyncio.to_thread(identify, context, request) if context else None
@@ -408,9 +408,11 @@ def create_app(
         return {"status": "ok", "version": __version__}
 
     @app.get("/api/system/ready")
-    async def ready(context: Ctx) -> dict[str, Any]:
+    async def ready(context: Ctx, response: Response) -> dict[str, Any]:
+        """For load balancers and Kubernetes: 503 until questions can be searched. Answers without sign-in."""
         qdrant = await asyncio.to_thread(context.index.ping)
         ollama = await context.providers.get("ollama").ping()
+        response.status_code = 200 if qdrant else 503
         return {"ready": qdrant, "qdrant": qdrant, "ollama": ollama}
 
     @app.get("/api/system/capabilities")

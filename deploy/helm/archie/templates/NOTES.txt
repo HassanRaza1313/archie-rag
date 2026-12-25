@@ -1,0 +1,10 @@
+{{- $name := include "archie.name" . -}}
+Archie is starting. The first start downloads its search models, which can take a few minutes.
+
+{{ if .Values.ingress.enabled -}}
+Open http{{ if .Values.ingress.tls }}s{{ end }}://{{ .Values.ingress.host }}, enter your API key under Preferences, then add people.
+{{- else -}}
+Open it from this computer:
+  kubectl --namespace {{ .Release.Namespace }} port-forward service/{{ $name }} 8080:80
+  http://localhost:8080
+{{- end }}

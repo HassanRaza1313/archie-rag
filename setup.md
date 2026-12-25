@@ -110,6 +110,23 @@ non-root user, health checks, `depends_on: service_healthy`, ONNX reranker (no P
 (`RAG_INSTALL_OCR=true` at build time), layout reader optional (`RAG_INSTALL_LAYOUT=true`: CPU-only PyTorch, about
 1.5 GB more).
 
+### Kubernetes
+
+```bash
+helm install archie oci://ghcr.io/hassanraza1313/charts/archie \
+  --set secrets.RAG_API_KEY=... --set env.RAG_OLLAMA_URL=http://ollama:11434
+```
+
+(From 0.2.0 on; from a checkout, use `deploy/helm/archie` in place of the address.) It runs the API, the build worker, the
+web server and Qdrant, with resource limits, readiness probes and a network policy that keeps others away from Qdrant.
+[values.yaml](deploy/helm/archie/values.yaml) lists every option.
+
+- Set `secrets.RAG_API_KEY`: without it, anyone who can reach the service owns it until people have accounts. The chart
+  refuses an ingress without a key.
+- The API and worker share one database file, so they run on the same node; `api.replicas` adds copies there. Upgrades
+  stop the old version first, which means a short pause.
+- `helm uninstall` keeps the state volume. Delete the `...-state` claim yourself to erase the chatbots.
+
 ### Serving a chatbot to other people
 1. Point a domain at the server and open ports 80 and 443.
 2. In `.env`, set `RAG_DOMAIN=chat.example.com` and a long random `RAG_API_KEY` (this is the admin key; keep it to

@@ -1,0 +1,76 @@
+{{- if and .Values.ingress.enabled (not .Values.existingSecret) (not .Values.secrets.RAG_API_KEY) }}
+{{- fail "an ingress opens Archie to others: set secrets.RAG_API_KEY (or existingSecret) first" }}
+{{- end }}
+{{- $name := include "archie.name" . }}
+{{- if not .Values.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels: {{ include "archie.labels" . | nindent 4 }}
+stringData:
+  {{- range $key, $value := .Values.secrets }}
+  {{- if $value }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}
+  {{- end }}
+---
+{{- end }}
+{{- range $claim, $size := dict "state" .Values.persistence.state "models" .Values.persistence.models }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-{{ $claim }}
+  labels: {{ include "archie.labels" $ | nindent 4 }}
+  {{- if eq $claim "state" }}
+  annotations:
+    helm.sh/resource-policy: keep  # uninstalling must not delete people's chatbots
+  {{- end }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $.Values.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: { requests: { storage: {{ $size }} } }
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-api
+  labels: {{ include "archie.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "archie.selector" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  ports: [{ name: http, port: 8000, targetPort: http }]
+{{- range $component := list "api" "worker" }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}-{{ $component }}
+  labels:
+    {{- include "archie.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: {{ $component }}
+spec:
+  replicas: {{ if eq $component "api" }}{{ $.Values.api.replicas }}{{ else }}1{{ end }}
+  # The old version must be gone before a new one changes the database.
+  strategy: { type: Recreate }
+  selector:
+    matchLabels:
+      {{- include "archie.selector" $ | nindent 6 }}
+      app.kubernetes.io/component: {{ $component }}
+  template:
+    metadata:
+      labels:
+        {{- include "archie.labels" $ | nindent 8 }}
+        app.kubernetes.io/component: {{ $component }}
+        archie/shares-state: "true"
+      annotations:
+        checksum/secrets: {{ toJson $.Values.secrets | sha256sum }}
+    spec:
+      {{- $command := ternary (list "ragkit" "worker") list (eq $component "worker") }}
+      {{- $resources := (get $.Values $component).resources }}
+      {{- include "archie.backend" (dict "root" $ "component" $component "command" $command "resources" $resources) | nindent 6 }}
+{{- end }}

@@ -1,0 +1,77 @@
+{{- if .Values.qdrant.enabled }}
+{{- $name := include "archie.name" . }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-qdrant
+  labels: {{ include "archie.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "archie.selector" . | nindent 4 }}
+    app.kubernetes.io/component: qdrant
+  ports: [{ name: http, port: 6333 }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}-qdrant
+  labels:
+    {{- include "archie.labels" . | nindent 4 }}
+    app.kubernetes.io/component: qdrant
+spec:
+  serviceName: {{ $name }}-qdrant
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "archie.selector" . | nindent 6 }}
+      app.kubernetes.io/component: qdrant
+  template:
+    metadata:
+      labels:
+        {{- include "archie.labels" . | nindent 8 }}
+        app.kubernetes.io/component: qdrant
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: qdrant
+          image: {{ .Values.qdrant.image }}
+          ports: [{ name: http, containerPort: 6333 }]
+          readinessProbe: { httpGet: { path: /readyz, port: http }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /livez, port: http }, periodSeconds: 15 }
+          resources: {{ toYaml .Values.qdrant.resources | nindent 12 }}
+          volumeMounts: [{ name: storage, mountPath: /qdrant/storage }]
+  volumeClaimTemplates:
+    - metadata: { name: storage }
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with .Values.persistence.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources: { requests: { storage: {{ .Values.qdrant.storage }} } }
+---
+# Vectors hold document text and this Qdrant has no key, so only Archie's API and worker may reach it.
+# Needs a network plugin that enforces policies; others ignore this.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "archie.name" . }}-qdrant
+  labels: {{ include "archie.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "archie.selector" . | nindent 6 }}
+      app.kubernetes.io/component: qdrant
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "archie.selector" . | nindent 14 }}
+              archie/shares-state: "true"
+{{- end }}

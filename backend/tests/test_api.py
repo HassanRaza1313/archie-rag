@@ -62,6 +62,11 @@ def chat(client: TestClient, kb_id: str, query: str, **body: Any) -> list[dict[s
 def test_system_endpoints(client: TestClient) -> None:
     assert client.get("/api/system/health").json()["status"] == "ok"
     assert client.get("/api/system/ready").json() == {"ready": True, "qdrant": True, "ollama": True}
+    index = client.app.state.context.index  # type: ignore[attr-defined]
+    index.ping = lambda: False
+    down = client.get("/api/system/ready")
+    assert down.status_code == 503 and down.json()["ready"] is False  # a load balancer sends no one here
+    del index.ping
     capabilities = client.get("/api/system/capabilities").json()
     assert capabilities["qdrant"]["mode"] == "embedded" and capabilities["qdrant"]["hnsw"] is False
     schema = client.get("/api/schema").json()

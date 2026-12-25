@@ -10,6 +10,7 @@ import {
   ErrorNote,
   Group,
   PageHeader,
+  Row,
   Skeleton,
   StatusBadge,
 } from "../../components/ui";
@@ -260,13 +261,23 @@ export function BuildPage() {
             <>
               <Outcome job={job} kbId={kbId} />
               {job.failures.length > 0 && (
-                <Group title="Documents that couldn't be read">
+                <Group
+                  title="Documents that couldn't be read"
+                  footer="Fix or replace them if you can, then try again. Documents that were read are not read twice."
+                >
                   {job.failures.map((failure) => (
                     <div key={failure.document + failure.stage} className="px-4 py-2.5">
                       <div className="text-base font-medium">{failure.document}</div>
                       <div className="text-sm text-slate">{failure.error}</div>
                     </div>
                   ))}
+                  {!running && jobId === builds.data?.[0]?.id && (
+                    <Row label="">
+                      <Button size="sm" busy={start.isPending} onClick={() => start.mutate()}>
+                        Try Again
+                      </Button>
+                    </Row>
+                  )}
                 </Group>
               )}
               <section>

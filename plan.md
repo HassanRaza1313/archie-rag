@@ -207,7 +207,7 @@ server-side sessions, an audit log). Next for A2: single sign-on (OpenID Connect
 | | C2 Retention and erasure: question storage off, redacted or full per chatbot; export; delete purges everything | GDPR erasure and minimisation |
 | | C3 Access filters that can never be dropped (per-document permissions) | Needed before connectors bring permissions; the broaden retry drops user filters by design |
 | | C4 (done) Prompt-injection defences for untrusted sources: hidden text stripped, instruction-like passages flagged | Connectors and web pages are untrusted |
-| | C5 Dependency and image scanning in CI (pip-audit, npm audit, Trivy), SBOM | Supply chain |
+| | C5 (done, with Grype) Dependency and image scanning in CI (pip-audit, npm audit, Trivy), SBOM | Supply chain |
 | D Reads everything | D1 Images (PNG, JPEG, TIFF, WebP) through OCR | Scans and screenshots are common |
 | | D2 Audio and video through local transcription (faster-whisper), timestamps cited like pages | Meetings, calls, lectures |
 | | D3 CSV, JSON, email (.eml, .msg), EPUB, RTF, OpenDocument | Everyday formats |
@@ -261,9 +261,9 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | H3 Cost per answer (done) | Price per model for paid providers; cost shown in the trace and per chatbot on Health | Paid models are now one click away |
 | H4 OpenTelemetry export (done) | Optional OTLP export of request traces to Langfuse, Phoenix, Grafana or Datadog | Fits existing observability stacks |
 | H5 Safe upgrades (done; Archie itself makes the copy, so every way of running it is covered) | `rag up` takes a backup before a new version migrates the database; an API stability note | RAGFlow 1.0 upgrades were irreversible |
-| H6 Kubernetes | Helm chart with resource requests and limits, readiness probes, separate API and worker | Companies that deploy for customers expect it |
-| H7 Security policy and fuzzing | SECURITY.md (how to report), SBOM in releases, malformed-file tests on every reader | RAGFlow's CVE record is the top enterprise worry |
-| H8 Retry failed files | One click on Builds re-runs only the files that failed | Small, removes a common frustration |
+| H6 Kubernetes (done) | Helm chart with resource requests and limits, readiness probes, separate API and worker | Companies that deploy for customers expect it |
+| H7 Security policy and fuzzing (done) | SECURITY.md (how to report), SBOM in releases, malformed-file tests on every reader | RAGFlow's CVE record is the top enterprise worry |
+| H8 Retry failed files (done) | One click on Builds re-runs only the files that failed | Small, removes a common frustration |
 | F5 (extended; done) | Spreadsheets and CSVs also stored as real tables; numeric questions answered by a read-only, validated SQL query | Embedding rows of numbers is where table answers go wrong |
 
 **Left out, and why:**
