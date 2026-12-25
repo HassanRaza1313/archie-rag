@@ -159,6 +159,20 @@ files off the machine. The file holds people, questions and documents: store it 
 left out, since they are rebuilt from the documents (passage enrichment is in the backup, so a rebuild repeats no
 model calls for it). Source folders are yours to back up; uploaded files are included.
 
+### Upgrading
+
+Take a backup, then start the new version. Before it changes the database, Archie also copies the old one to
+`before-upgrade/` in the state folder and keeps the latest three. To go back: stop Archie, copy that file over
+`ragkit.db` (and delete `ragkit.db-wal` and `ragkit.db-shm` if they are there), and start the old version. Uploads and
+search indexes are not touched by an upgrade.
+
+### Traces in your own tools
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` in `.env` to an OpenTelemetry receiver that takes HTTP, and
+`OTEL_EXPORTER_OTLP_HEADERS` to its key if it needs one (`Authorization=Basic%20...`). Langfuse, Phoenix, Grafana and
+Datadog's agent all offer one; their docs give the address. Docker images include what this needs; a local install
+needs `uv sync --extra otel`.
+
 ### People and sign-in
 A fresh install is open to whoever can reach it (it listens on 127.0.0.1 only). To require sign-in, open **People**
 and create the owner account; from then on everyone signs in. Add people with **Add Person**: Archie makes an

@@ -258,9 +258,9 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | G6 Replay | Re-ask a past question on another settings version or model and compare side by side | Pairs with changing components on the go |
 | H1 OpenAI-compatible endpoint (done) | `/v1/chat/completions` per chatbot with a scoped key, so Open WebUI, Slack bots and other tools can use a chatbot | Big reach for little code; alongside the MCP server (E1) |
 | H2 Scoped keys (done) | Keys limited to one chatbot and to asking or managing (C1 made concrete) | Needed by H1 and E1 |
-| H3 Cost per answer | Price per model for paid providers; cost shown in the trace and per chatbot on Health | Paid models are now one click away |
-| H4 OpenTelemetry export | Optional OTLP export of request traces to Langfuse, Phoenix, Grafana or Datadog | Fits existing observability stacks |
-| H5 Safe upgrades | `rag up` takes a backup before a new version migrates the database; an API stability note | RAGFlow 1.0 upgrades were irreversible |
+| H3 Cost per answer (done) | Price per model for paid providers; cost shown in the trace and per chatbot on Health | Paid models are now one click away |
+| H4 OpenTelemetry export (done) | Optional OTLP export of request traces to Langfuse, Phoenix, Grafana or Datadog | Fits existing observability stacks |
+| H5 Safe upgrades (done; Archie itself makes the copy, so every way of running it is covered) | `rag up` takes a backup before a new version migrates the database; an API stability note | RAGFlow 1.0 upgrades were irreversible |
 | H6 Kubernetes | Helm chart with resource requests and limits, readiness probes, separate API and worker | Companies that deploy for customers expect it |
 | H7 Security policy and fuzzing | SECURITY.md (how to report), SBOM in releases, malformed-file tests on every reader | RAGFlow's CVE record is the top enterprise worry |
 | H8 Retry failed files | One click on Builds re-runs only the files that failed | Small, removes a common frustration |

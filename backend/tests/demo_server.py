@@ -61,6 +61,7 @@ def main(port: int) -> None:
             qdrant_mode="embedded",
             rerank_provider="fastembed",
             ui_dist_dir=DIST,
+            openai_api_key="demo",  # a second provider that charges per token; the stand-in answers for it
         )
         providers = FakeRegistry()
         providers.provider.script = _reply

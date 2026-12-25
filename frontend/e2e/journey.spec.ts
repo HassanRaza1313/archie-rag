@@ -72,6 +72,32 @@ test("a total is worked out from the spreadsheet, and shows how", async ({ page 
   await page.screenshot({ path: "test-results/calculated.png" });
 });
 
+test("a paid model's price shows what answers cost", async ({ page, request }) => {
+  const id = /\/kb\/([^/]+)/.exec(chatbot)?.[1];
+  const current = (await (await request.get(`/api/kbs/${id}`)).json()).config;
+  const paid = { ...current, generation: { ...current.generation, provider: "openai", model: "big-1" } };
+  expect((await request.post(`/api/kbs/${id}/configs`, { data: { config: paid } })).ok()).toBe(true);
+
+  const dialog = await openPreferences(page);
+  await expect(dialog.getByText(/its cost isn't counted/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Set the price of big-1" }).click();
+  await dialog.getByLabel("Text sent ($ per million)").fill("300");
+  await dialog.getByLabel("Text written ($ per million)").fill("1500");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText(/\$300\.00 in, \$1500\.00 out/)).toBeVisible();
+  await page.screenshot({ path: "test-results/prices.png" });
+
+  await page.goto(chatbot);
+  await ask(page, "How should I layer the browns and greens in my compost?");
+  await expect(answer(page).last()).toBeVisible();
+  await page.getByRole("button", { name: "How Archie found this" }).last().click();
+  await expect(page.getByRole("definition").filter({ hasText: /^\$0\.\d+/ })).toBeVisible();
+  await page.goto("/status");
+  await expect(page.getByRole("heading", { name: "What answers cost" })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: /Garden help.*1 question/ })).toBeVisible();
+  await page.screenshot({ path: "test-results/costs.png", fullPage: true });
+});
+
 test("a question the documents can't answer is declined, not guessed", async ({ page }) => {
   await page.goto(chatbot);
   await ask(page, "Who won the 1998 football world cup?");

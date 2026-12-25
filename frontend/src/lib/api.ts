@@ -183,6 +183,8 @@ export interface Span {
 }
 
 export interface TraceSummary {
+  /** US dollars; null when the model has no price. */
+  cost: number | null;
   id: string;
   kb_id: string;
   config_version: number;
@@ -218,6 +220,7 @@ export interface Trace extends TraceSummary {
     funnel: Record<string, number>;
     candidates: Candidate[];
     tokens: Record<string, number>;
+    helper_tokens?: [number, number];
     error: { stage: string; type: string; message: string } | null;
     prompt: string | null;
   };
@@ -467,6 +470,20 @@ export const shareBase = (token: string) => `/api/share/${encodeURIComponent(tok
 
 const patch = (body: unknown): RequestInit => ({ method: "PATCH", body: JSON.stringify(body) });
 
+/** An answer model that may charge per token, and its price in US dollars per million tokens. */
+export interface ModelPrice {
+  provider: string;
+  provider_name: string;
+  model: string;
+  chatbots: string[];
+  price: { input: number; output: number } | null;
+}
+
+export interface Costs {
+  days: number;
+  chatbots: { kb_id: string; questions: number; cost: number }[];
+}
+
 export interface PageImage {
   image: string;
   /** Whether the passage was found and marked on this page. */
@@ -489,6 +506,10 @@ async function passagePage(base: string, passage: string, page: number): Promise
 
 export const api = {
   passagePage,
+  prices: () => request<ModelPrice[]>("/api/prices"),
+  setPrice: (body: { provider: string; model: string; input: number | null; output: number | null }) =>
+    request<void>("/api/prices", { method: "PUT", body: JSON.stringify(body) }),
+  costs: () => request<Costs>("/api/costs"),
   me: () => request<Me>("/api/auth/me"),
   signIn: (email: string, password: string) => request<Me>("/api/auth/sign-in", json({ email, password })),
   signOut: () => request<void>("/api/auth/sign-out", { method: "POST" }),

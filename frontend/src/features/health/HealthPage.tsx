@@ -2,8 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, MessageCircleQuestion } from "lucide-react";
 import { Link } from "react-router-dom";
 import { Badge, cn, EmptyState, ErrorNote, PageHeader, Skeleton } from "../../components/ui";
-import { type Alert, api, type Gap, type Slo } from "../../lib/api";
-import { relativeTime } from "../../lib/format";
+import { type Alert, api, type Costs, type Gap, type Slo } from "../../lib/api";
+import { formatCost, relativeTime } from "../../lib/format";
 
 const ALERT_TEXT: Record<string, string> = {
   availability: "More questions are failing than the promise allows",
@@ -127,10 +127,37 @@ function Gaps({ gaps, names }: { gaps: Gap[]; names: Map<string, string> }) {
   );
 }
 
+function CostList({ costs, names }: { costs: Costs; names: Map<string, string> }) {
+  const total = costs.chatbots.reduce((sum, row) => sum + row.cost, 0);
+  return (
+    <section aria-labelledby="costs">
+      <h2 id="costs" className="text-lg font-semibold">
+        What answers cost
+      </h2>
+      <p className="mt-1 text-sm text-slate">
+        {formatCost(total)} in the last {costs.days} days, at the prices set in Preferences. Building indexes is not
+        included.
+      </p>
+      <ul className="mt-3 divide-y divide-rule px-4 rounded-[var(--radius-group)] bg-panel shadow-[0_0_0_0.5px_var(--color-rule)]">
+        {costs.chatbots.map((row) => (
+          <li key={row.kb_id} className="flex items-baseline justify-between gap-3 py-3">
+            <span className="min-w-0 truncate font-medium">{names.get(row.kb_id) ?? "A chatbot"}</span>
+            <span className="shrink-0 text-sm text-slate tabular-nums">
+              {row.questions} {row.questions === 1 ? "question" : "questions"} · {formatCost(row.cost / row.questions)}{" "}
+              each · <span className="font-semibold text-ink">{formatCost(row.cost)}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export function HealthPage() {
   const report = useQuery({ queryKey: ["slo"], queryFn: () => api.slo(), refetchInterval: 30_000 });
   const kbs = useQuery({ queryKey: ["kbs"], queryFn: api.listKbs });
   const gaps = useQuery({ queryKey: ["gaps"], queryFn: api.gaps, refetchInterval: 60_000 });
+  const costs = useQuery({ queryKey: ["costs"], queryFn: api.costs, refetchInterval: 60_000 });
   const names = new Map((kbs.data ?? []).map((kb) => [kb.id, kb.name]));
   const firing = report.data?.alerts.filter((alert) => alert.state === "firing") ?? [];
 
@@ -168,6 +195,7 @@ export function HealthPage() {
             ))}
           </div>
         )}
+        {costs.data && costs.data.chatbots.length > 0 && <CostList costs={costs.data} names={names} />}
         {gaps.data && report.data?.slos.some((slo) => slo.requests > 0) && <Gaps gaps={gaps.data} names={names} />}
         {report.data?.slos.every((slo) => slo.requests === 0) && (
           <EmptyState title="Nothing measured yet">

@@ -20,6 +20,7 @@ const trace: Trace = {
   retries: 1,
   verify: "pass",
   query: "What ratio of browns to greens?",
+  cost: 0.0042,
   data: {
     spans: [
       { name: "embed", start_ms: 0, duration_ms: 40, attributes: {} },
@@ -57,6 +58,7 @@ describe("TraceView", () => {
     expect(screen.getByText("Write the answer")).toBeTruthy();
     expect(screen.getByText("2.10 s")).toBeTruthy();
     expect(screen.getByText("58%")).toBeTruthy();
+    expect(screen.getByText("$0.0042")).toBeTruthy();
     expect(screen.getByText("guide.md")).toBeTruthy();
     expect(screen.getByText("#1 · 91% relevant")).toBeTruthy();
     expect(screen.getByText(`Request ${trace.id}`)).toBeTruthy();
