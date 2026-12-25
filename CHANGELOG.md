@@ -15,6 +15,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
   Status adds them up per chatbot.
 - Request traces can go to Langfuse, Phoenix, Grafana, Datadog and other OpenTelemetry tools.
 - A new version copies the database aside before changing it (`before-upgrade/` in the state folder).
+- Compare Answers: from Activity, ask a past question again on two settings versions or models and read the answers side
+  by side, with their time and cost.
 - A Helm chart for Kubernetes, tested on a real cluster on every change (setup.md §4).
 - Builds: **Try Again** next to the documents that couldn't be read. It reads only those again.
 - Uploaded files can be removed, and a file with the same name can replace the old one instead of being kept beside it.
@@ -23,6 +25,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - [SECURITY.md](SECURITY.md); images carry an SBOM and build provenance; CI scans the API image and feeds damaged files
   to every built-in reader.
 - An MCP server (`/mcp`): AI agents can list chatbots, ask them and search their documents.
+- Fixed: after saving a different search model, questions failed until the rebuild finished. The chatbot now keeps
+  answering from the index it has.
 
 ## 0.1.0 (2026-12-25)
 

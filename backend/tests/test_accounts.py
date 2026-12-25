@@ -80,6 +80,11 @@ def test_open_until_the_first_account_then_roles_apply(app: TestClient, corpus: 
     assert viewer.get("/api/kbs").status_code == 200
     assert viewer.post(f"/api/kbs/{kb['id']}/chat", json={"query": "hello"}).status_code == 200
     assert viewer.post(f"/api/kbs/{kb['id']}/builds").status_code == 403
+    # Trying other models can cost money, so it takes someone who may change settings.
+    assert viewer.post(f"/api/kbs/{kb['id']}/try", json={"query": "hello"}).status_code == 403
+    assert editor.post(f"/api/kbs/{kb['id']}/try", json={"query": "hello"}).status_code == 200
+    assert editor.post(f"/api/kbs/{kb['id']}/try", json={"query": "hello", "version": 99}).status_code == 404
+    assert editor.post(f"/api/kbs/{kb['id']}/try", json={"query": "hello", "model": "big"}).status_code == 422
     assert viewer.get("/api/traces").status_code == 403
     assert editor.post(f"/api/kbs/{kb['id']}/builds").status_code == 202
     assert editor.get("/api/users").status_code == 403

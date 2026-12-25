@@ -58,7 +58,7 @@ type Rating = "up" | "down";
 
 type Profile = { name: string; preferences: string };
 type Conversation = { sessionId: string; messages: Message[] };
-type Preview = { source: Source; from: { x: number; y: number } };
+export type Preview = { source: Source; from: { x: number; y: number } };
 
 function readJson<T>(store: Storage, key: string, fallback: T): T {
   try {
@@ -203,7 +203,7 @@ function verdictText(message: Message): { tone: "ok" | "warn"; text: string } | 
   return null;
 }
 
-function Answer({ message, onCite }: { message: Message; onCite: (label: string, from: Element) => void }) {
+export function Answer({ message, onCite }: { message: Message; onCite: (label: string, from: Element) => void }) {
   const known = new Set(message.sources.map((source) => source.label));
   const unbacked = (message.claims ?? []).filter((claim) => !claim.backed).map((claim) => claim.text);
   return (
@@ -242,7 +242,7 @@ function Answer({ message, onCite }: { message: Message; onCite: (label: string,
   );
 }
 
-function Sources({ message, onOpen }: { message: Message; onOpen: (source: Source, from: Element) => void }) {
+export function Sources({ message, onOpen }: { message: Message; onOpen: (source: Source, from: Element) => void }) {
   const list = message.citations.length ? message.citations : message.sources;
   if (!list.length) return null;
   const closest = list.some((source) => source.closest);
@@ -407,7 +407,7 @@ function OriginalPage({ base, source }: { base: string; source: Source }) {
 }
 
 /** Quick Look for a source: the passage itself, growing from whatever opened it. Space or Escape closes it. */
-function QuickLook({
+export function QuickLook({
   preview,
   pageBase,
   onClose,

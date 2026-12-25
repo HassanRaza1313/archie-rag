@@ -54,10 +54,10 @@ async def evaluate(
     kb = db.get_kb(kb_id)
     if kb is None or not kb["active_collection"]:
         raise ValueError("the knowledge base has not been built")
-    version, config = db.get_config(kb_id, version)
     warnings = []
-    if config.index_fingerprint() != kb["built_index_hash"]:
+    if db.get_config(kb_id, version)[1].index_fingerprint() != kb["built_index_hash"]:
         warnings.append("this version has index settings that differ from the built index; results use the built index")
+    version, config = db.serving_config(kb_id, version)
     embedder = providers.get(config.embedding.provider)
     reranker = None
     if config.rerank.enabled:

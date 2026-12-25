@@ -114,6 +114,8 @@ decomposition, no paraphrase cache), `low_latency` (12 candidates, top 4, no ret
 Saving creates an immutable version. `index_fingerprint()` hashes the ⟳ stages; when the active version's
 fingerprint differs from the built index, the chatbot is **stale** and the UI says a rebuild is needed. Query-time
 edits apply on the next request. `query_fingerprint()` scopes the answer cache.
+Until that rebuild, `Database.serving_config()` answers with the new query settings on the index stages it was built with,
+so a changed search model never meets another model's vectors.
 
 ## 5. Build pipeline (`jobs.py`)
 
@@ -453,6 +455,7 @@ shortcut: query embeddings, index builds and quality runs are not priced; add th
 | `PATCH …/documents/chunks`, `DELETE …/documents/chunks?uri=&ordinal=` | Edit or exclude a chunk (re-embedded at once); undo |
 | `GET /api/slo?kb_id=` | SLO status, error budget and firing alerts |
 | `GET /metrics` | Prometheus exposition (needs the API key when one is set) |
+| `POST /api/kbs/{id}/try` | One answer with another settings version or model, for Compare Answers; nothing is saved |
 | `POST /api/kbs/{id}/eval`, `GET …/eval/runs` | Golden-set evaluation for a version, kept with what triggered it (last 20 runs) |
 | `GET/PUT /api/kbs/{id}/golden`, `POST …/golden/draft` `{count}` | The chatbot's saved test questions; drafted ones to review |
 

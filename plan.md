@@ -255,7 +255,7 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | G3 Golden set drafted for you (done) | Draft questions from the documents (enrichment already writes them), people keep or edit them; the set re-runs when settings are saved and shows what got better or worse | Turns F2's notes into measured results; removes the hardest step of evaluation |
 | G4 Show in document (done) | A citation opens the original page with the passage highlighted (positions from the PDF text layer or the layout reader) | The most trusted way to show evidence |
 | G5 Source dates (done) | Citations show each document's date; old ones are marked; a newer conflicting source is preferred and noted | Stale policies are a common wrong answer |
-| G6 Replay | Re-ask a past question on another settings version or model and compare side by side | Pairs with changing components on the go |
+| G6 Replay (done) | Re-ask a past question on another settings version or model and compare side by side | Pairs with changing components on the go |
 | H1 OpenAI-compatible endpoint (done) | `/v1/chat/completions` per chatbot with a scoped key, so Open WebUI, Slack bots and other tools can use a chatbot | Big reach for little code; alongside the MCP server (E1) |
 | H2 Scoped keys (done) | Keys limited to one chatbot and to asking or managing (C1 made concrete) | Needed by H1 and E1 |
 | H3 Cost per answer (done) | Price per model for paid providers; cost shown in the trace and per chatbot on Health | Paid models are now one click away |

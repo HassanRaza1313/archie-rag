@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from ragkit import __version__
-from ragkit.config import KnowledgeBaseConfig
+from ragkit.config import INDEX_STAGES, KnowledgeBaseConfig
 
 logger = logging.getLogger(__name__)
 
@@ -386,6 +386,19 @@ class Database:
         if row is None:
             raise KeyError(f"{kb_id} v{version}")
         return version, KnowledgeBaseConfig.model_validate_json(row["config"])
+
+    def serving_config(self, kb_id: str, version: int | None = None) -> tuple[int, KnowledgeBaseConfig]:
+        """A version's settings for answering now: whatever shaped the index stays as it was built.
+
+        Settings can change before the rebuild that applies them. A question embedded with a new search model would
+        not fit vectors made by the old one.
+        """
+        version, config = self.get_config(kb_id, version)
+        kb = self.get_kb(kb_id)
+        if kb is None or kb["built_version"] is None or config.index_fingerprint() == kb["built_index_hash"]:
+            return version, config
+        _, built = self.get_config(kb_id, kb["built_version"])
+        return version, config.model_copy(update={stage: getattr(built, stage) for stage in INDEX_STAGES})
 
     def list_versions(self, kb_id: str) -> list[dict[str, Any]]:
         return self._all(

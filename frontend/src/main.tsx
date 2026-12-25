@@ -6,6 +6,7 @@ import { Layout, ManageLayout } from "./components/Layout";
 import { InvitePage, RequireSignIn } from "./features/account/auth";
 import { PeoplePage } from "./features/account/PeoplePage";
 import { ActivityPage } from "./features/activity/ActivityPage";
+import { ComparePage } from "./features/activity/ComparePage";
 import { BuildPage } from "./features/build/BuildPage";
 import { ChatPage } from "./features/chat/ChatPage";
 import { DocumentsPage } from "./features/documents/DocumentsPage";
@@ -57,6 +58,7 @@ const router = createBrowserRouter([
           { path: "builds/:jobId", element: <BuildPage /> },
           { path: "quality", element: <EvalPage /> },
           { path: "activity", element: <ActivityPage /> },
+          { path: "activity/:traceId/compare", element: <ComparePage /> },
         ],
       },
       { path: "/kb/:kbId/chat", element: <Moved to="ask" /> },
