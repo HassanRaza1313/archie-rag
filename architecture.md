@@ -63,7 +63,7 @@ backend/src/ragkit/
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
   api.py          HTTP API + SSE + static UI
   cli.py          ragkit serve | worker | kb | eval | backup | restore | doctor
-backend/tests/    227 tests: unit, integration (embedded Qdrant), agent scenarios, API, CLI
+backend/tests/    unit, integration (embedded Qdrant), agent scenarios, API, CLI
 frontend/src/     lib/ (typed API client, schema → form model), components/, features/<screen>/
 deploy/           Dockerfile (targets api, ui, aio), nginx template, compose (+ gpu, release overrides)
 scripts/          rag.sh / rag.ps1 (same commands), double-click launchers

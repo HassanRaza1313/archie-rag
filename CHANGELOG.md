@@ -1,0 +1,38 @@
+# Changelog
+
+Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change settings or the API.
+
+## 0.1.0 (2026-12-25)
+
+First release: a chatbot over your own documents that shows its sources.
+
+**Answers you can check**
+- A bounded agent: hybrid search, reranking, retries for weak results, and declining to answer instead of guessing.
+- Every answer sentence checked against the passage it cites by a small local model; unsupported ones are marked.
+- A trace for every request: what was searched, kept and decided, and where the time went.
+
+**Documents**
+- PDF, Office, OpenDocument, HTML, Markdown, CSV, JSON, email, EPUB, images (OCR), audio and video.
+- Sources: folders, uploads, websites, Confluence, Jira, SharePoint and OneDrive, Google Drive, Notion, S3 and
+  databases, with scheduled sync and prompt-injection screening.
+- A Documents page to inspect, edit or exclude passages.
+
+**Improving a chatbot**
+- Thumbs up or down on answers, and a list of questions the documents couldn't answer.
+- Test questions drafted from the documents and re-run after rebuilds and settings changes.
+- A note on each setting change: what it gains, what it costs and when it applies.
+
+**Running and sharing**
+- Claude, OpenAI, Gemini, Ollama or any OpenAI-compatible server, chosen per chatbot.
+- Chatbots that search other chatbots, with a local router.
+- Share links, a website widget, accounts with roles, an audit log and scoped API keys.
+- Local, split Docker services or one all-in-one container; HTTPS profile, backups, metrics and alerts.
+
+**Known limits**
+- Connected services other than databases are tested against stand-ins, not real accounts.
+- No published load test, and no full run against real Ollama models yet.
+- State is stored in SQLite, so Archie runs on one machine. Single sign-on is not available.
+- API keys have no expiry date or rate limit of their own. A key limited to one chatbot can't follow build progress.
+- Website sources don't defend against DNS rebinding. Prompt-injection screening matches known patterns only.
+- Two dependency advisories are open: Pillow (GHSA-rr9w-vmjp-9cg9, no fix yet) and transformers
+  (GHSA-p9cj-vqc4-6qf6). Both are in features Archie doesn't use.

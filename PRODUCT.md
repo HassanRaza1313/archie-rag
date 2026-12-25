@@ -32,7 +32,10 @@ stage it belongs to. Neighbouring "chat with your docs" tools hide this; RAG fra
 ## Operating Context
 
 - Local or self-hosted web app (desktop browser first, usable on phones), backed by the user's own documents and
-  locally run models (Ollama) or any OpenAI-compatible model server.
+  a choice of models: local (Ollama), Claude, OpenAI, Gemini or any OpenAI-compatible server.
+- Documents come from folders, uploads, websites and connected services (Confluence, Jira, SharePoint, Google
+  Drive, Notion, S3, databases).
+- Used alone or by a team: owners, editors and viewers; share links and a website widget for visitors.
 - Journey: create chatbot → choose documents → (optional) tune stages → build (a background job with live progress)
   → chat → inspect traces → evaluate and compare settings versions → monitor telemetry, SLOs and alerts.
 - Builds can take minutes; chat stays available on the previous index during a rebuild.

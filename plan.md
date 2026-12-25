@@ -1,6 +1,6 @@
 # Plan — Configurable Agentic RAG Framework
 
-> Status: **M0–M8 built; M9 partly done** (see §9). Companion docs: [architecture.md](architecture.md)
+> Status: **0.1.0 released December 2026** (see [CHANGELOG.md](CHANGELOG.md)); M9 partly done (§9); next: H1 and E1 (§11). Companion docs: [architecture.md](architecture.md)
 > (as built, including every deviation from this plan) and [setup.md](setup.md) (how to run it).
 > Working name for the package is `ragkit`; rename freely.
 
@@ -149,7 +149,8 @@ Stretch (after M9): DOCX/HTML parsers, more data sources (S3, Confluence, ShareP
 | M8 Containers & scripts | Built, not run here | No Docker on the build machine; CI builds and smoke-tests the images |
 | M9 Docs & hardening | Partly | Docs done; still open: Playwright e2e, a load test, a real-Ollama end-to-end run, OTLP exporter |
 
-Backend: 156 tests, 95 % line coverage. Frontend: 17 tests. Lint, format and type checks are clean on both.
+Built since these milestones, and part of 0.1.0: phase A, the security and scale cycles (§10), and F1 to F4, G1 to
+G3 and H2 (§11). Tests, lint, format and type checks run in CI on every push.
 
 ## 10. Next: a production-ready service (audit of November 2026)
 

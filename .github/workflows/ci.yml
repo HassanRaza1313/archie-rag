@@ -66,7 +66,12 @@ jobs:
         run: |
           uv export --frozen --no-hashes --all-extras --no-emit-project > "$RUNNER_TEMP/requirements.txt"
           # torch and torchvision come from the PyTorch CPU index, which the advisory database does not cover.
-          uvx pip-audit==2.9.0 -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip
+          # GHSA-rr9w-vmjp-9cg9 (Pillow ImageMath) has no fixed release, and nothing here uses ImageMath.
+          # GHSA-p9cj-vqc4-6qf6 is in the `transformers serve` command, which Archie never runs; the fixed 5.25
+          # needs fastembed 0.10 and huggingface-hub 2.
+          # shortcut: both ignored; drop each flag when Pillow ships a fix and when fastembed is upgraded.
+          uvx pip-audit==2.9.0 -r "$RUNNER_TEMP/requirements.txt" --no-deps --disable-pip \
+            --ignore-vuln GHSA-rr9w-vmjp-9cg9 --ignore-vuln GHSA-p9cj-vqc4-6qf6
       - uses: actions/setup-node@v4
         with:
           node-version: "22.12"

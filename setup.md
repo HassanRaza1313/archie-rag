@@ -10,7 +10,7 @@
 |---|---|---|---|
 | **Docker, split services** ★ | `rag up` | Using it on any machine | Docker with Compose v2 |
 | Docker + bundled Ollama | `rag up --with-ollama` (`--gpu` for NVIDIA) | Machines without Ollama | Docker (+ NVIDIA toolkit) |
-| Prebuilt images | `rag up --release` | Servers, pinned versions | Docker; `RAG_IMAGE_OWNER` in `.env` |
+| Prebuilt images | `rag up --release` | Servers, pinned versions | Docker; pin a version with `RAG_VERSION` in `.env` |
 | **All-in-one container** | see §4 | Quickest try-out | Docker |
 | **Local development** | `rag dev` | Changing the code (hot reload) | Python 3.11+ (or uv), Node 22.12+ |
 | Local, no Docker | `rag run` | Machines where Docker is not allowed | Python 3.11+, Node 22.12+ |
@@ -78,7 +78,7 @@ One Dockerfile (`deploy/docker/Dockerfile`), three targets:
 | `qdrant/qdrant:v1.20.0` | Vector database | internal |
 | `ollama/ollama:0.40.11` (profile `ollama`) | Model server, plus a one-shot `ollama-init` that pulls models | internal |
 
-All-in-one, no clone needed once images are published:
+All-in-one, no clone needed:
 
 ```bash
 docker run -d -p 127.0.0.1:8000:8000 \
@@ -259,9 +259,10 @@ gets less unrelated text. Enrichment is not in this table: it needs a chat model
 
 | Path | Status |
 |---|---|
-| Backend: lint, format, strict-ish mypy, 156 tests (95 % line coverage) incl. embedded Qdrant, agent scenarios, API, CLI | Verified on Windows / Python 3.12 |
-| Frontend: Biome, strict TypeScript, 17 tests, production build | Verified (Node 22.15) |
+| Backend: lint, format, strict-ish mypy, tests incl. embedded Qdrant, agent scenarios, API, CLI | CI on Linux, Windows and macOS, Python 3.11 and 3.12 |
+| Frontend: Biome, strict TypeScript, tests, production build | CI (Node 22) |
 | Full UI flow in a browser (create → build → ask → trace → setup → activity → health → evaluate; desktop + phone, light + dark) | Verified against the real API with deterministic fake models |
+| Connected services other than databases | Tested against stand-ins, not real accounts |
 | Real FastEmbed rerankers (MiniLM, bge) | Verified, benchmarked |
 | Real Ollama models end to end | Not run here (no Ollama on the build machine); covered by provider contract tests |
 | Docker images and compose stack | Not run here (no Docker on the build machine); CI builds every target and smoke-tests the all-in-one image |

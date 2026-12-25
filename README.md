@@ -1,5 +1,9 @@
 # Archie
 
+[![CI](https://github.com/HassanRaza1313/archie-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/HassanRaza1313/archie-rag/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/HassanRaza1313/archie-rag)](https://github.com/HassanRaza1313/archie-rag/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Turn a folder of documents into a chatbot that shows its sources. Archie is an agentic RAG framework: point it at a
 folder, tune each pipeline stage in a UI, build, ask questions with cited answers, and see exactly what every request
 retrieved and decided. (The Python package and CLI are called `ragkit`.)
@@ -48,12 +52,14 @@ retrieved and decided. (The Python package and CLI are called `ragkit`.)
 ## Quick start
 
 ```bash
+git clone https://github.com/HassanRaza1313/archie-rag.git && cd archie-rag
 ./scripts/rag.sh setup     # Windows: .\scripts\rag.ps1 setup
 ./scripts/rag.sh up        # Docker → http://localhost:8080   (or: rag dev → http://localhost:5173)
 ```
 
 Then **Continue** → name your chatbot → choose its documents (the sample folder is filled in) → pick an answer
-style → **Create**. Archie builds it and opens Ask. Requirements, every command, containers and troubleshooting:
+style → **Create**. Archie builds it and opens Ask. To skip building the images, use the published ones:
+`./scripts/rag.sh up --release`, or the all-in-one container in [setup.md](setup.md). Requirements, every command, containers and troubleshooting:
 [setup.md](setup.md).
 
 ## Documentation
@@ -64,11 +70,14 @@ style → **Create**. Archie builds it and opens Ask. Requirements, every comman
 | [architecture.md](architecture.md) | How it works, the agent, telemetry, API, measured performance, design deviations |
 | [plan.md](plan.md) | Goals, decisions, milestones and status |
 | [docs/extending.md](docs/extending.md) | Adding a data source, file format, model provider or PII detector |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | Picking up the code: where to start, checks, releasing |
+| [CHANGELOG.md](CHANGELOG.md) | What each release contains, and known limits |
+| [PRODUCT.md](PRODUCT.md), [DESIGN.md](DESIGN.md) | Who it is for, product principles, the interface system |
 
 ## Development
 
 ```bash
-cd backend && .venv/bin/python -m pytest          # 286 tests; ruff + mypy configured in pyproject.toml
+cd backend && .venv/bin/python -m pytest          # ruff + mypy configured in pyproject.toml
 cd frontend && npm test && npm run lint && npm run typecheck
 ```
 
