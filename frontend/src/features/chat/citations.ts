@@ -40,6 +40,7 @@ export const STAGE_LABELS: Record<string, string> = {
   retrieve: "Searching your documents",
   "reformulate:rewrite": "Rephrasing the search",
   "reformulate:broaden": "Looking more widely",
+  calculate: "Working out the figures",
   generate: "Writing the answer",
   verify: "Checking the answer against its sources",
 };

@@ -314,6 +314,11 @@ class AgentConfig(BaseModel):
         "claims: a small local model checks each sentence against the source it cites. citations: answer must "
         "cite real sources (instant). llm: a second model call judges grounding.",
     )
+    calculate: bool = option(
+        True,
+        "Calculate from tables",
+        "Counts, totals and rankings are worked out from spreadsheets and record fields instead of read from text.",
+    )
     strategies: list[Literal["rewrite", "broaden", "decompose"]] = option(
         ["rewrite", "broaden"],
         "Retry strategies",

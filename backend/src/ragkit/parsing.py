@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from ragkit.config import ParsingConfig
+from ragkit.tables import Table, read_tables
 
 BlockKind = Literal["heading", "text", "table"]
 
@@ -47,6 +48,7 @@ class ParsedDocument:
     warnings: list[str] = field(default_factory=list)
     reader: str = "fast"
     file_type: str = ""
+    tables: list[Table] = field(default_factory=list)  # sheets, also kept as tables to calculate from
     date: str | None = None  # when the author last changed it, as the file itself records it
     layout_hints: list[str] = field(default_factory=list)  # why the fast reader may have misread this document
 
@@ -77,6 +79,11 @@ def parse_document(path: Path, config: ParsingConfig) -> ParsedDocument:
     document = _read(path, config)
     document.file_type = path.suffix.lower()
     document.date = embedded_date(path)
+    try:
+        document.tables, notes = read_tables(path)
+        document.warnings.extend(notes)
+    except Exception as exc:  # the text was read: the file is still searchable
+        document.warnings.append(f"totals can't be calculated from this spreadsheet ({type(exc).__name__})")
     return document
 
 

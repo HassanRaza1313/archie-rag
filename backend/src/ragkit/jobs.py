@@ -96,6 +96,10 @@ class _StageTracker:
         self.db.update_stage(self.job_id, stage, **fields)
 
 
+def document_name(ref: DocumentRef) -> str:
+    return ref.uri.split("://", 1)[1] if "://" in ref.uri else ref.path.name  # a page: its address
+
+
 def _retrieve(future: asyncio.Future[Any]) -> None:
     """Mark a finished future's exception as seen, so abandoned futures do not log "never retrieved"."""
     if not future.cancelled():
@@ -474,6 +478,7 @@ class Builder:
         for start in range(0, len(points), 256):
             await asyncio.to_thread(self.index.upsert, collection, points[start : start + 256])
         tracker.add("index", items_in=len(points), items_out=len(points))
+        await asyncio.to_thread(self._save_tables, collection, ref, content_hash, parsed, config, untrusted)
         templates = Counter(chunk.template for chunk in chunks)
         report = {
             "reader": parsed.reader,
@@ -492,6 +497,34 @@ class Builder:
         self.db.record_document(collection, ref.uri, content_hash, len(chunks), report)
         return len(chunks)
 
+    def _save_tables(
+        self,
+        collection: str,
+        ref: DocumentRef,
+        content_hash: str,
+        parsed: ParsedDocument,
+        config: KnowledgeBaseConfig,
+        untrusted: bool,
+    ) -> None:
+        """Keep the document's sheets and fields as tables, screened and redacted like its passages."""
+        redactor = Redactor(config.privacy.detectors) if config.privacy.redact_at_ingest else None
+
+        def clean(text: str) -> str | None:
+            if untrusted and looks_like_instructions(text):
+                return None
+            return redactor.redact(text) if redactor else text
+
+        self.index.tables.save(
+            collection,
+            ref.uri,
+            content_hash,
+            document_name(ref),
+            document_date(ref, parsed),
+            parsed.tables,
+            ref.fields,
+            clean,
+        )
+
     @staticmethod
     def _point(
         kb_id: str,
@@ -505,7 +538,7 @@ class Builder:
         payload = {
             "kb_id": kb_id,
             "document_uri": ref.uri,
-            "file_name": ref.uri.split("://", 1)[1] if "://" in ref.uri else ref.path.name,  # a page: its address
+            "file_name": document_name(ref),
             "file_type": ref.path.suffix.lower().lstrip("."),
             "title": parsed.title,
             "section": chunk.section,

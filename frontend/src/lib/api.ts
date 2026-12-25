@@ -62,6 +62,8 @@ export interface Source {
   /** The day the document was last changed, and whether that is long enough ago to doubt it. */
   date?: string | null;
   old?: boolean;
+  /** Worked out from tables by a query, not read from a passage. */
+  calculated?: boolean;
   /** The chatbot this passage came from, when the answer searched several. */
   group?: string | null;
   document_uri?: string | null;

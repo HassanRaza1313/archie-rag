@@ -8,6 +8,7 @@ a temporary folder, so every start is a first run.
 
 from __future__ import annotations
 
+import re
 import shutil
 import sys
 import tempfile
@@ -17,7 +18,7 @@ import uvicorn
 
 from ragkit.api import create_app
 from ragkit.settings import Settings
-from tests.conftest import SAMPLE_DIR, FakeRegistry
+from tests.conftest import SAMPLE_DIR, FakeRegistry, default_script
 from tests.pdf_factory import PdfPage, write_pdf
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -32,6 +33,17 @@ def _policy(path: Path) -> None:
     path.write_bytes(path.read_bytes().replace(b"/Title (Store policy)", b"/ModDate (D:20190304050607Z)"))
 
 
+def _reply(messages: list[dict[str, str]]) -> str:
+    """The stand-in model, taught one sum: it writes the query, and the figure comes from running it."""
+    prompt = messages[-1]["content"]
+    if "You turn questions" in prompt:
+        wanted = "total revenue in Berlin" in prompt
+        return "SELECT city, SUM(revenue) AS revenue FROM sales WHERE city = 'berlin'" if wanted else "NONE"
+    if figure := re.search(r"\| Berlin \| ([\d.]+) \|", prompt):
+        return f"Berlin made ${float(figure[1]):,.2f} in revenue [S1]."
+    return default_script(messages)
+
+
 def main(port: int) -> None:
     if not (DIST / "index.html").is_file():
         raise SystemExit("build the interface first: npm run build (in frontend/)")
@@ -39,6 +51,10 @@ def main(port: int) -> None:
         root = Path(folder)
         shutil.copytree(SAMPLE_DIR, root / "data" / "sample")
         _policy(root / "data" / "sample" / "store-policy.pdf")
+        sales = (
+            "City,Month,Revenue\nBerlin,2025-01,$1200.50\nParis,2025-01,$2500\nBerlin,2025-02,$800\nTotal,,$4500.50\n"
+        )
+        (root / "data" / "sample" / "sales.csv").write_text(sales, encoding="utf-8")
         settings = Settings(
             state_dir=root / "state",
             data_roots=[root / "data"],
@@ -46,7 +62,9 @@ def main(port: int) -> None:
             rerank_provider="fastembed",
             ui_dist_dir=DIST,
         )
-        app = create_app(settings, providers=FakeRegistry(), in_process_worker=True)  # type: ignore[arg-type]
+        providers = FakeRegistry()
+        providers.provider.script = _reply
+        app = create_app(settings, providers=providers, in_process_worker=True)  # type: ignore[arg-type]
         uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 

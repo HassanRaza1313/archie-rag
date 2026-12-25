@@ -175,7 +175,7 @@ worse); F4 connectors with incremental sync (Jira, Confluence, SharePoint/OneDri
 Drive, read-only databases, websites) that keep their fields as structured data (done: scheduled sync for every
 source, websites, S3, read-only databases, Confluence, Jira, SharePoint/OneDrive, Google Drive and Notion, with
 accounts owners add once and C4 screening; H2 scoped keys done); F5 structured answers (filters and
-counts from fields) and an entity layer; F6 optional graph expansion. Postgres, the load test and single sign-on
+counts from fields, done; a separate entity layer waits with E5, fields already cover named records); F6 optional graph expansion. Postgres, the load test and single sign-on
 follow F4. The order was refined by the ideas review in §11.
 
 **Done in the scale cycle:** B1 for one machine (conversation memory and rate limits in the database, so several
@@ -264,7 +264,7 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | H6 Kubernetes | Helm chart with resource requests and limits, readiness probes, separate API and worker | Companies that deploy for customers expect it |
 | H7 Security policy and fuzzing | SECURITY.md (how to report), SBOM in releases, malformed-file tests on every reader | RAGFlow's CVE record is the top enterprise worry |
 | H8 Retry failed files | One click on Builds re-runs only the files that failed | Small, removes a common frustration |
-| F5 (extended) | Spreadsheets and CSVs also stored as real tables; numeric questions answered by a read-only, validated SQL query | Embedding rows of numbers is where table answers go wrong |
+| F5 (extended; done) | Spreadsheets and CSVs also stored as real tables; numeric questions answered by a read-only, validated SQL query | Embedding rows of numbers is where table answers go wrong |
 
 **Left out, and why:**
 
@@ -282,4 +282,4 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 - Answer-style templates (comparison, table extractor): the presets and chunking templates cover them.
 
 **Order:** F3 groups and router (done); G1, G2 and G3 (done; they measure quality before connectors bring volume); F4 connectors
-with C4 and H2 (done); H1 and E1 (done); G4 and G5 (done); F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.
+with C4 and H2 (done); H1 and E1 (done); G4 and G5 (done); F5 with spreadsheet tables (done); H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.

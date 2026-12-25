@@ -61,6 +61,17 @@ test("a source opens on its original page, marked, and warns that it is old", as
   await page.screenshot({ path: "test-results/original-page.png" });
 });
 
+test("a total is worked out from the spreadsheet, and shows how", async ({ page }) => {
+  await page.goto(chatbot);
+  await ask(page, "What was the total revenue in Berlin?");
+  await expect(page.getByRole("list").getByText(/Berlin made \$2,000\.50/)).toBeVisible();
+  await page.getByRole("button", { name: "Show source S1" }).click();
+  const source = page.getByRole("dialog").filter({ hasText: "sales.csv" });
+  await expect(source.getByText("Calculated", { exact: true })).toBeVisible();
+  await expect(source.getByRole("cell", { name: "2000.5" })).toBeVisible();
+  await page.screenshot({ path: "test-results/calculated.png" });
+});
+
 test("a question the documents can't answer is declined, not guessed", async ({ page }) => {
   await page.goto(chatbot);
   await ask(page, "Who won the 1998 football world cup?");

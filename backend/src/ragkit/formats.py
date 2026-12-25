@@ -21,6 +21,7 @@ from xml.parsers import expat
 
 from ragkit.config import ParsingConfig
 from ragkit.parsing import Block, ParsedDocument, _HtmlBlocks, _Line, _lines_to_blocks, table_to_markdown
+from ragkit.tables import csv_delimiter
 
 IMAGE_TYPES = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".bmp"}
 MEDIA_TYPES = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".mp4", ".mov", ".webm", ".mkv"}
@@ -57,8 +58,11 @@ def _html_blocks(markup: str) -> tuple[str, list[Block]]:
 
 def parse_csv(path: Path, config: ParsingConfig) -> ParsedDocument:
     text = path.read_text(encoding="utf-8-sig", errors="replace")
-    delimiter = "\t" if path.suffix.lower() == ".tsv" else (csv.Sniffer().sniff(text[:4096]).delimiter if text else ",")
-    rows = [row for row in csv.reader(io.StringIO(text), delimiter=delimiter) if any(cell.strip() for cell in row)]
+    rows = [
+        row
+        for row in csv.reader(io.StringIO(text), delimiter=csv_delimiter(path, text))
+        if any(cell.strip() for cell in row)
+    ]
     if not rows:
         return ParsedDocument(path.stem, [])
     header, body = rows[0], rows[1:] or [[]]

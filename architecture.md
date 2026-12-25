@@ -61,6 +61,7 @@ backend/src/ragkit/
   telemetry.py    request traces, one-line request logs, JSON logging
   jobs.py         build pipeline and worker loop
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
+  tables.py       spreadsheets and record fields as tables; the sandboxed query behind exact figures
   pages.py        the original page behind a passage, marked; document dates
   isolation.py    memory cap and stop button for child processes that read untrusted files
   gateway.py      chatbots for other software: OpenAI-compatible endpoint and MCP server
@@ -335,6 +336,9 @@ removed. Validation before a build only checks the account choice and the locati
 
 ## 7. Security and privacy
 
+- A model writes the query behind a calculated figure, so the query is treated as hostile. It runs in SQLite over files
+  opened read-only, through views, under an authorizer that refuses everything but reading those views, with a
+  5-second limit. Documents with edited or excluded passages are left out of the views.
 - Original pages are drawn in a child process with the parser's memory cap and a 30-second limit, so a hostile file
   can't take the API down. A passage id only opens that passage's own pages, from the asking chatbot or one it
   searches, and only while the file still matches what was indexed. Shared links show passages, never pages.

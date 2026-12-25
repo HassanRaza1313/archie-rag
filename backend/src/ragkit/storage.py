@@ -526,6 +526,11 @@ class Database:
         )
         return {row["ordinal"]: {"text": row["text"], "excluded": bool(row["excluded"])} for row in rows}
 
+    def edited_documents(self, kb_id: str) -> set[tuple[str, str]]:
+        """(uri, content hash) of the documents with corrected or excluded passages."""
+        rows = self._all("SELECT DISTINCT uri, content_hash FROM chunk_edits WHERE kb_id = ?", (kb_id,))
+        return {(row["uri"], row["content_hash"]) for row in rows}
+
     def save_chunk_edit(
         self, kb_id: str, uri: str, content_hash: str, ordinal: int, text: str | None, excluded: bool, original: str
     ) -> None:
