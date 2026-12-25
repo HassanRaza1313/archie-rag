@@ -568,10 +568,13 @@ export const api = {
   job: (id: string) => request<Job>(`/api/jobs/${id}`),
   cancelJob: (id: string) => request<{ cancel_requested: boolean }>(`/api/jobs/${id}/cancel`, { method: "POST" }),
   uploads: (id: string) => request<{ name: string; bytes: number }[]>(`/api/kbs/${id}/uploads`),
-  upload: (id: string, files: File[]) => {
+  removeUpload: (id: string, name: string) =>
+    request<void>(`/api/kbs/${id}/uploads/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  /** A file whose name is taken is kept beside the old one, unless `replace` is set. */
+  upload: (id: string, files: File[], replace = false) => {
     const form = new FormData();
     for (const file of files) form.append("files", file);
-    return request<{ saved: { name: string; bytes: number }[] }>(`/api/kbs/${id}/uploads`, {
+    return request<{ saved: { name: string; bytes: number }[] }>(`/api/kbs/${id}/uploads?replace=${replace}`, {
       method: "POST",
       body: form,
     });

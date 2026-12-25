@@ -962,7 +962,10 @@ def create_app(
         return _sse_response(stream())
 
     @app.post("/api/kbs/{kb_id}/uploads", status_code=201)
-    async def upload(kb_id: str, context: Ctx, files: Annotated[list[UploadFile], File()]) -> dict[str, Any]:
+    async def upload(
+        kb_id: str, context: Ctx, files: Annotated[list[UploadFile], File()], replace: bool = False
+    ) -> dict[str, Any]:
+        """Add files. One whose name is taken is kept beside it as 'name 2', unless ``replace`` is set."""
         kb_or_404(context, kb_id)
         _, config = context.db.get_config(kb_id)
         if config.source.type != "uploads":
@@ -975,17 +978,31 @@ def create_app(
             if not name or Path(name).suffix.lower() not in config.source.file_types:
                 raise HTTPException(422, f"'{name}' is not an allowed file type")
             size = 0
-            destination = _free_name(target, name)
-            with destination.open("wb") as handle:
-                while block := await item.read(1 << 20):
-                    size += len(block)
-                    if size > limit:
-                        handle.close()
-                        destination.unlink(missing_ok=True)
-                        raise HTTPException(413, f"'{name}' exceeds {context.settings.max_upload_mb} MB")
-                    handle.write(block)
+            destination = target / name if replace else _free_name(target, name)
+            partial = (
+                target / f".{uuid.uuid4().hex}.part"
+            )  # swapped in whole: a failed upload never damages the old file
+            try:
+                with partial.open("wb") as handle:
+                    while block := await item.read(1 << 20):
+                        size += len(block)
+                        if size > limit:
+                            raise HTTPException(413, f"'{name}' exceeds {context.settings.max_upload_mb} MB")
+                        handle.write(block)
+                partial.replace(destination)
+            finally:
+                partial.unlink(missing_ok=True)
             saved.append({"name": destination.name, "bytes": size})
         return {"saved": saved}
+
+    @app.delete("/api/kbs/{kb_id}/uploads/{name}", status_code=204)
+    async def remove_upload(kb_id: str, name: str, context: Ctx) -> None:
+        """Delete an uploaded file; the next build forgets what was read from it."""
+        kb_or_404(context, kb_id)
+        folder = context.settings.uploads_dir / kb_id
+        if name not in {path.name for path in folder.glob("*") if path.is_file()}:
+            raise HTTPException(404, "file not found")
+        (folder / name).unlink()
 
     async def suggest(context: AppContext, kb: dict[str, Any]) -> list[str]:
         if not kb["active_collection"]:
@@ -1128,7 +1145,7 @@ def create_app(
         kb_or_404(context, kb_id)
         folder = context.settings.uploads_dir / kb_id
         return (
-            [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(folder.glob("*")) if p.is_file()]
+            [{"name": p.name, "bytes": p.stat().st_size} for p in sorted(folder.glob("[!.]*")) if p.is_file()]
             if folder.is_dir()
             else []
         )

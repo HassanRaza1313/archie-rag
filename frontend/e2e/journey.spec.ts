@@ -116,7 +116,16 @@ test("a file that couldn't be read is fixed and tried again", async ({ page, req
     timeout: 30_000,
   });
   await expect(page.getByText("rates.json")).toBeVisible();
-  expect((await upload("rates.json", '{"rates": {"evening": "forty euros"}}')).ok()).toBe(true);
+
+  await page.goto(`/kb/${id}/manage/settings`);
+  const fixed = { name: "rates.json", mimeType: "application/json", buffer: Buffer.from('{"evening": "forty euros"}') };
+  await page.locator('input[type="file"]').setInputFiles(fixed);
+  const clash = page.getByRole("dialog", { name: /already here/ });
+  await clash.getByRole("button", { name: "Replace" }).click();
+  await expect(clash).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(2);
+
+  await page.goto(`/kb/${id}/manage/builds`);
   await page.getByRole("button", { name: "Try Again" }).click();
   await expect(page.getByRole("heading", { name: "Ready to answer" })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(/Archie read 2 documents/)).toBeVisible();

@@ -181,6 +181,19 @@ def test_uploads_source(client: TestClient, settings: Settings) -> None:
     again = client.post(f"/api/kbs/{kb['id']}/uploads", files=[("files", ("notes.md", b"# v2", "text/markdown"))])
     assert again.json()["saved"][0]["name"] == "notes 2.md"  # a second file never replaces the first
     assert build(client, kb["id"])["status"] == "completed"
+
+    url = f"/api/kbs/{kb['id']}/uploads"
+    newer = [("files", ("notes.md", b"# Notes\n\nWorms like coffee grounds.", "text/markdown"))]
+    assert client.post(url, params={"replace": True}, files=newer).json()["saved"][0]["name"] == "notes.md"
+    assert client.delete(f"{url}/notes 2.md").status_code == 204
+    assert client.delete(f"{url}/notes 2.md").status_code == 404
+    assert client.delete(f"{url}/..%2F..%2Fragkit.db").status_code in (404, 405) and settings.db_path.exists()
+    assert {f["name"] for f in client.get(url).json()} == {"escape.md", "notes.md"}
+    assert build(client, kb["id"])["status"] == "completed"
+    read = client.get(f"/api/kbs/{kb['id']}/documents/chunks", params={"uri": "notes.md"}).json()["chunks"]
+    assert ["Worms" in chunk["text"] for chunk in read] == [True]
+    assert {d["uri"] for d in client.get(f"/api/kbs/{kb['id']}/documents").json()} == {"escape.md", "notes.md"}
+
     assert client.delete(f"/api/kbs/{kb['id']}").status_code == 204
     assert not (settings.uploads_dir / kb["id"]).exists()  # deleting a chatbot deletes its files
 
