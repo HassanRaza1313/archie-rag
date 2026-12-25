@@ -979,9 +979,8 @@ def create_app(
                 raise HTTPException(422, f"'{name}' is not an allowed file type")
             size = 0
             destination = target / name if replace else _free_name(target, name)
-            partial = (
-                target / f".{uuid.uuid4().hex}.part"
-            )  # swapped in whole: a failed upload never damages the old file
+            # Swapped in whole, so a failed upload never damages the file it was to replace.
+            partial = target / f".{uuid.uuid4().hex}.part"
             try:
                 with partial.open("wb") as handle:
                     while block := await item.read(1 << 20):

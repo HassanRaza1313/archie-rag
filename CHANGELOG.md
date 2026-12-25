@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - A new version copies the database aside before changing it (`before-upgrade/` in the state folder).
 - A Helm chart for Kubernetes, tested on a real cluster on every change (setup.md §4).
 - Builds: **Try Again** next to the documents that couldn't be read. It reads only those again.
+- Uploaded files can be removed, and a file with the same name can replace the old one instead of being kept beside it.
+  Settings now accepts every file type the chatbot reads, not only PDF, Markdown and text.
 - `/api/system/ready` answers 503 while search is unavailable and needs no sign-in, for load balancers.
 - [SECURITY.md](SECURITY.md); images carry an SBOM and build provenance; CI scans the API image and feeds damaged files
   to every built-in reader.
