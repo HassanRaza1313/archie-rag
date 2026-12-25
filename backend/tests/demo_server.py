@@ -18,8 +18,18 @@ import uvicorn
 from ragkit.api import create_app
 from ragkit.settings import Settings
 from tests.conftest import SAMPLE_DIR, FakeRegistry
+from tests.pdf_factory import PdfPage, write_pdf
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def _policy(path: Path) -> None:
+    """A PDF last changed long ago: its page can be shown, and its date marks it as old."""
+    page = PdfPage().text(72, 720, 18, "Store policy", bold=True)
+    page.text(72, 640, 11, "Standard shipping takes three working days and costs four euros per parcel.")
+    page.text(72, 560, 11, "Refunds are paid within fourteen days of the return arriving at our warehouse.")
+    write_pdf(path, [page], title="Store policy")
+    path.write_bytes(path.read_bytes().replace(b"/Title (Store policy)", b"/ModDate (D:20190304050607Z)"))
 
 
 def main(port: int) -> None:
@@ -28,6 +38,7 @@ def main(port: int) -> None:
     with tempfile.TemporaryDirectory(prefix="archie-demo-", ignore_cleanup_errors=True) as folder:
         root = Path(folder)
         shutil.copytree(SAMPLE_DIR, root / "data" / "sample")
+        _policy(root / "data" / "sample" / "store-policy.pdf")
         settings = Settings(
             state_dir=root / "state",
             data_roots=[root / "data"],

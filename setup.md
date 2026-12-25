@@ -202,6 +202,12 @@ claude mcp add --transport http archie http://localhost:8080/mcp --header "Autho
 A key limited to one chatbot sees only that one. In Open WebUI, choose another model for titles and tags (Admin
 Settings › Interface), or those requests are answered from your documents too.
 
+### Source dates
+
+A source's date is, in order: what its service says (Confluence, Jira, SharePoint, Drive), the date inside the file
+(PDF, Office, OpenDocument), then the file's own date for folders. Uploads and web pages without one show no date.
+**Old after (months)** in Settings › Context decides when a source is marked as old (24 by default).
+
 ### Optional readers
 | Extra | Adds | Install locally |
 |---|---|---|

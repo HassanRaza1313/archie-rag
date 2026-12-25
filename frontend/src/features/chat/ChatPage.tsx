@@ -24,12 +24,13 @@ import {
   ErrorNote,
   Group,
   Input,
+  Segmented,
   Skeleton,
   StatusBadge,
   TextArea,
 } from "../../components/ui";
 import { type AnswerSummary, api, type ChatEvent, type Claim, chatBase, type Source, streamChat } from "../../lib/api";
-import { formatMs, pages } from "../../lib/format";
+import { formatMs, longDate, pages } from "../../lib/format";
 import { can, useMe } from "../account/auth";
 import { BuildProgress, useLiveJob } from "../build/BuildPage";
 import { STAGE_LABELS, splitCitations } from "./citations";
@@ -269,6 +270,9 @@ function Sources({ message, onOpen }: { message: Message; onOpen: (source: Sourc
                     .filter(Boolean)
                     .join(" · ")}
                 </span>
+                {source.old && source.date && (
+                  <span className="block truncate text-xs text-warn">Last changed {longDate(source.date)}</span>
+                )}
               </span>
             </button>
           </li>
@@ -354,19 +358,79 @@ function HowAnswered({
   );
 }
 
+const PAGE_TYPES = new Set(["pdf", "png", "jpg", "jpeg", "tif", "tiff", "webp", "bmp"]);
+
+/** The original page with the passage marked, one page at a time when the passage runs over several. */
+function OriginalPage({ base, source }: { base: string; source: Source }) {
+  const first = source.page_start ?? 1;
+  const last = source.page_end ?? first;
+  const [page, setPage] = useState(first);
+  const shown = useQuery({
+    queryKey: ["page", base, source.chunk_id, page],
+    queryFn: () => api.passagePage(base, source.chunk_id, page),
+    staleTime: 60 * 60_000,
+    retry: false,
+  });
+  return (
+    <div className="h-[65vh] overflow-y-auto bg-wall px-4 py-4">
+      {shown.isPending && <p className="py-10 text-center text-sm text-slate">Opening the page…</p>}
+      {shown.error && <ErrorNote error={shown.error} />}
+      {shown.data && (
+        <>
+          {!shown.data.marked && (
+            <p className="mb-3 text-center text-sm text-slate">
+              The passage is on this page, but couldn't be marked: the page has no matching text layer.
+            </p>
+          )}
+          <img
+            src={shown.data.image}
+            alt={`Page ${page} of ${source.file ?? "the document"}`}
+            className="mx-auto w-full rounded-sm shadow-[0_0_0_0.5px_var(--color-rule-strong)]"
+          />
+        </>
+      )}
+      {last > first && (
+        <div className="mt-3 flex items-center justify-center gap-3 text-sm">
+          <Button size="sm" disabled={page <= first} onClick={() => setPage(page - 1)}>
+            Previous Page
+          </Button>
+          <span className="text-slate tabular-nums">
+            {page} of {first}–{last}
+          </span>
+          <Button size="sm" disabled={page >= last} onClick={() => setPage(page + 1)}>
+            Next Page
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Quick Look for a source: the passage itself, growing from whatever opened it. Space or Escape closes it. */
-function QuickLook({ preview, onClose }: { preview: Preview | null; onClose: () => void }) {
+function QuickLook({
+  preview,
+  pageBase,
+  onClose,
+}: {
+  preview: Preview | null;
+  /** Where to fetch original pages; none for shared links, whose visitors see passages only. */
+  pageBase?: string;
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [view, setView] = useState<"passage" | "page">("passage");
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (preview && !dialog.open) {
+      setView("passage");
       dialog.showModal();
       dialog.style.transformOrigin = originWithin(preview.from, dialog.getBoundingClientRect());
     }
     if (!preview && dialog.open) dialog.close();
   }, [preview]);
   const source = preview?.source;
+  const paged = Boolean(pageBase && source?.file_type && PAGE_TYPES.has(source.file_type));
   return (
     <dialog
       ref={ref}
@@ -374,7 +438,7 @@ function QuickLook({ preview, onClose }: { preview: Preview | null; onClose: () 
       onClose={onClose}
       onClick={(event) => event.target === ref.current && onClose()}
       onKeyDown={(event) => {
-        if (event.key === " ") {
+        if (event.key === " " && !(event.target as Element).closest("button")) {
           event.preventDefault();
           onClose();
         }
@@ -392,15 +456,38 @@ function QuickLook({ preview, onClose }: { preview: Preview | null; onClose: () 
               <div className="truncate text-sm text-slate">
                 {[source.group, source.section, pages(source.page_start, source.page_end)].filter(Boolean).join(" · ")}
               </div>
+              {source.date && (
+                <div className={cn("truncate text-sm", source.old ? "text-warn" : "text-slate")}>
+                  Last changed {longDate(source.date)}
+                  {source.old && ": check it still applies"}
+                </div>
+              )}
             </div>
             <Badge tone="accent">
               {source.label}
               {!source.closest && ` · ${Math.round(source.relevance * 100)}% match`}
             </Badge>
           </div>
-          <div className="max-h-[55vh] overflow-y-auto px-5 py-4 text-base leading-relaxed">
-            <Passage text={source.text ?? source.preview} />
-          </div>
+          {paged && (
+            <div className="flex justify-center border-b border-rule py-2">
+              <Segmented
+                label="Show"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "passage", label: "Passage" },
+                  { value: "page", label: "Original Page" },
+                ]}
+              />
+            </div>
+          )}
+          {paged && pageBase && view === "page" ? (
+            <OriginalPage key={source.chunk_id} base={pageBase} source={source} />
+          ) : (
+            <div className="max-h-[55vh] overflow-y-auto px-5 py-4 text-base leading-relaxed">
+              <Passage text={source.text ?? source.preview} />
+            </div>
+          )}
           <div className="flex justify-between gap-3 border-t border-rule px-5 py-3 text-xs text-slate">
             <span>Press Space or Esc to close</span>
             <button type="button" onClick={onClose} className="cursor-default font-medium text-accent hover:underline">
@@ -802,7 +889,11 @@ export function ChatView({
         </p>
       </form>
 
-      <QuickLook preview={preview} onClose={() => setPreview(null)} />
+      <QuickLook
+        preview={preview}
+        pageBase={base.startsWith("/api/kbs/") ? base : undefined}
+        onClose={() => setPreview(null)}
+      />
       {profileOpen && (
         <ProfileDialog
           profile={profile}

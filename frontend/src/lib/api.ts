@@ -58,6 +58,10 @@ export interface Source {
   label: string;
   chunk_id: string;
   file: string | null;
+  file_type?: string | null;
+  /** The day the document was last changed, and whether that is long enough ago to doubt it. */
+  date?: string | null;
+  old?: boolean;
   /** The chatbot this passage came from, when the answer searched several. */
   group?: string | null;
   document_uri?: string | null;
@@ -348,19 +352,23 @@ function headers(json: boolean): HeadersInit {
   return result;
 }
 
+async function failure(response: Response): Promise<ApiError> {
+  let detail: unknown = response.statusText;
+  try {
+    detail = (await response.json()).detail;
+  } catch {
+    /* non-JSON error body */
+  }
+  return new ApiError(response.status, detail);
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const isForm = init.body instanceof FormData;
   const response = await fetch(path, { ...init, headers: { ...headers(!isForm && !!init.body), ...init.headers } });
   if (!response.ok) {
-    let detail: unknown = response.statusText;
-    try {
-      detail = (await response.json()).detail;
-    } catch {
-      /* non-JSON error body */
-    }
     // Signed out (session ended, account disabled): let the app show the sign-in screen.
     if (response.status === 401 && !path.startsWith("/api/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
-    throw new ApiError(response.status, detail);
+    throw await failure(response);
   }
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
@@ -457,7 +465,28 @@ export const shareBase = (token: string) => `/api/share/${encodeURIComponent(tok
 
 const patch = (body: unknown): RequestInit => ({ method: "PATCH", body: JSON.stringify(body) });
 
+export interface PageImage {
+  image: string;
+  /** Whether the passage was found and marked on this page. */
+  marked: boolean;
+}
+
+/** The original page of a passage, as a data URL (the content policy allows no blob: images). */
+async function passagePage(base: string, passage: string, page: number): Promise<PageImage> {
+  const response = await fetch(`${base}/passages/${passage}/page?page=${page}`, { headers: headers(false) });
+  if (!response.ok) throw await failure(response);
+  const blob = await response.blob();
+  const image = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  return { image, marked: response.headers.get("X-Passage-Marked") === "true" };
+}
+
 export const api = {
+  passagePage,
   me: () => request<Me>("/api/auth/me"),
   signIn: (email: string, password: string) => request<Me>("/api/auth/sign-in", json({ email, password })),
   signOut: () => request<void>("/api/auth/sign-out", { method: "POST" }),

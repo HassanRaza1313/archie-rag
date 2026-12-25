@@ -16,6 +16,7 @@ import secrets
 import shutil
 import statistics
 import time
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -74,10 +75,19 @@ from ragkit.observability import (
     evaluate_slos,
     traceparent,
 )
+from ragkit.pages import PageError, PageRenderer, can_show
 from ragkit.parsing import LAYOUT_ONLY
 from ragkit.providers import ProviderError, ProviderRegistry
 from ragkit.settings import Settings
-from ragkit.sources import SourceError, check_connector, discover, list_folders, resolve_root
+from ragkit.sources import (
+    SourceError,
+    check_connector,
+    discover,
+    file_hash,
+    list_folders,
+    original_file,
+    resolve_root,
+)
 from ragkit.storage import Database, JobConflictError
 from ragkit.telemetry import request_id_var
 from ragkit.textutil import bm25_document_vector, estimate_tokens
@@ -107,6 +117,7 @@ class AppContext:
     agent: Agent
     builder: Builder
     metrics: Metrics
+    pages: PageRenderer
     worker_task: asyncio.Task[None] | None = None
     worker_stop: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -233,6 +244,7 @@ def create_app(
             index=index,
             providers=registry,
             metrics=metrics,
+            pages=PageRenderer(settings.parse_memory_mb),
             agent=Agent(db, index, registry, AnswerCache(db), observer=metrics.observe_trace),
             builder=Builder(db, index, registry, settings),
         )
@@ -246,6 +258,7 @@ def create_app(
             context.worker_stop.set()
             if context.worker_task:
                 await context.worker_task
+            context.pages.close()
             await registry.close()
             index.close()
             db.close()
@@ -967,6 +980,39 @@ def create_app(
         )
         chunks = [{key: row.get(key) for key in keys} | {"edited": row.get("ordinal") in edits} for row in rows]
         return {"uri": uri, "title": rows[0].get("title"), "chunks": chunks}
+
+    @app.get("/api/kbs/{kb_id}/passages/{passage_id}/page")
+    async def passage_page(kb_id: str, passage_id: uuid.UUID, context: Ctx, page: int | None = None) -> Response:
+        """The original page a passage comes from, drawn with the passage marked. Only its own pages are served."""
+        payload = None
+        for owner in [kb_id, *context.db.get_config(kb_or_404(context, kb_id)["id"])[1].retrieval.groups]:
+            kb = context.db.get_kb(owner)
+            if kb and kb["active_collection"]:
+                payload = await asyncio.to_thread(context.index.payload, kb["active_collection"], str(passage_id))
+            if payload:
+                break
+        if not payload or payload.get("excluded"):
+            raise HTTPException(404, "passage not found")
+        first, last = int(payload.get("page_start") or 1), int(payload.get("page_end") or 1)
+        number = first if page is None else page
+        if not first <= number <= last:
+            raise HTTPException(404, "the passage is not on that page")
+        if not can_show(str(payload.get("file_type"))):
+            raise HTTPException(415, "only PDFs and images can be shown as pages")
+        source = context.db.get_config(owner)[1].source
+        try:
+            path = await asyncio.to_thread(original_file, source, settings, owner, payload)
+            if await asyncio.to_thread(file_hash, path) != payload.get("content_hash"):
+                raise PageError("this document has changed since it was last read; update the chatbot to show it")
+            image, marked = await context.pages.draw(path, number, str(payload.get("text", "")))
+        except (PageError, SourceError) as exc:
+            raise HTTPException(404, str(exc)) from exc
+        headers = {
+            "Cache-Control": "private, max-age=3600",
+            "X-Passage-Marked": str(marked).lower(),
+            "X-Passage-Pages": f"{first}-{last}",
+        }
+        return Response(image, media_type="image/png", headers=headers)
 
     async def reindex_chunk(
         context: AppContext, kb_id: str, collection: str, payload: dict[str, Any], point: str, text: str

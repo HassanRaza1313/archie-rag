@@ -189,6 +189,10 @@ NOTES: dict[str, dict[str, str]] = {
         "neighbors": "Adds the text just before and after each hit: fuller answers at modest cost.",
         "section": "Adds the whole section around each hit: most complete, uses the most of the budget.",
     },
+    "context.old_after_months": {
+        "up": "Marks fewer sources as old. Suits documents that stay true for years, like manuals.",
+        "down": "Marks sources as old sooner. Suits prices, policies and anything that changes often.",
+    },
     "agent.max_reformulations": {
         "up": "Retries more rephrased searches before giving up: answers more questions, slower when it misses.",
         "down": "Answers or abstains sooner.",
