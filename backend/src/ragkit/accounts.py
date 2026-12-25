@@ -33,6 +33,7 @@ _VIEWER = re.compile(
 # Provider keys are owner business: only owners add or remove model connections.
 _OWNER = re.compile(
     r"[A-Z]+ /api/(users|audit|keys)(/.*)?|DELETE /api/kbs/[^/]+|(POST|DELETE) /api/(connections|source-accounts)(/.*)?"
+    r"|PUT /api/prices"
 )
 
 

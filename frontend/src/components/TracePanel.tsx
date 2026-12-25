@@ -1,7 +1,7 @@
 /** One request's trace, in plain words: what was searched, what Archie decided, and where the time went. */
 import { useQuery } from "@tanstack/react-query";
 import { api, type Trace } from "../lib/api";
-import { formatMs } from "../lib/format";
+import { formatCost, formatMs } from "../lib/format";
 import { Badge, ErrorNote, Skeleton, SourceCard, StatusBadge } from "./ui";
 
 const FUNNEL: [string, string][] = [
@@ -98,6 +98,7 @@ export function TraceView({ trace }: { trace: Trace }) {
       "Tokens in → out",
       trace.data.tokens.prompt ? `${trace.data.tokens.prompt} → ${trace.data.tokens.completion}` : "–",
     ],
+    ...(trace.cost === null || trace.cost === undefined ? [] : [["Cost", formatCost(trace.cost)] as [string, string]]),
     ["Settings version", `v${trace.config_version}`],
   ];
   return (

@@ -9,6 +9,7 @@ shortcut: single-node SQLite; move to Postgres behind this same interface for mu
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 import threading
 import time
@@ -18,7 +19,10 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from ragkit import __version__
 from ragkit.config import KnowledgeBaseConfig
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS knowledge_bases (
@@ -177,6 +181,14 @@ CREATE TABLE IF NOT EXISTS audit_log (
     target TEXT,
     status INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS model_prices (
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input REAL NOT NULL,  -- US dollars per million tokens
+    output REAL NOT NULL,
+    PRIMARY KEY (provider, model)
+);
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS model_connections (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -229,8 +241,33 @@ class Database:
             self._conn.execute("PRAGMA journal_mode=WAL")
             self._conn.execute("PRAGMA foreign_keys=ON")
             self._conn.execute("PRAGMA busy_timeout=5000")
+            self._back_up_before_upgrade(path)
             self._conn.executescript(SCHEMA)
             self._migrate()
+            self._conn.execute("INSERT OR REPLACE INTO meta VALUES ('version', ?)", (__version__,))
+
+    def _back_up_before_upgrade(self, path: Path) -> None:
+        """Copy the database aside before a different version changes it, so the old version can be put back."""
+        tables = {row["name"] for row in self._conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if "knowledge_bases" not in tables:
+            return  # a new install
+        row = (
+            self._conn.execute("SELECT value FROM meta WHERE key = 'version'").fetchone() if "meta" in tables else None
+        )
+        previous = row["value"] if row else "0.1.0"  # the last version that didn't record itself
+        if previous == __version__:
+            return
+        folder = path.parent / "before-upgrade"
+        folder.mkdir(exist_ok=True)
+        target = folder / f"{path.stem}-{previous}-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:4]}.db"
+        copy = sqlite3.connect(target)
+        try:
+            self._conn.backup(copy)
+        finally:
+            copy.close()
+        logger.info("upgrading from %s to %s; the previous database is kept at %s", previous, __version__, target)
+        for old in sorted(folder.glob("*.db"), key=lambda file: file.stat().st_mtime)[:-3]:
+            old.unlink(missing_ok=True)
 
     def _migrate(self) -> None:
         """Add columns introduced after a database was created; CREATE TABLE IF NOT EXISTS skips old tables."""
@@ -244,6 +281,8 @@ class Database:
             self._conn.execute("ALTER TABLE enrichment_cache ADD COLUMN kb_id TEXT")
         if "feedback" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(traces)")}:
             self._conn.execute("ALTER TABLE traces ADD COLUMN feedback INTEGER")  # 1 helpful, -1 not, NULL unrated
+        if "cost" not in {row["name"] for row in self._conn.execute("PRAGMA table_info(traces)")}:
+            self._conn.execute("ALTER TABLE traces ADD COLUMN cost REAL")  # US dollars, NULL when unpriced
 
     def close(self) -> None:
         self._conn.close()
@@ -582,6 +621,7 @@ class Database:
             "retries",
             "verify",
             "query",
+            "cost",
             "data",
         )
         values = [record[c] if c != "data" else json.dumps(record["data"]) for c in columns]
@@ -600,7 +640,7 @@ class Database:
         # WHERE clauses are static strings; every value is a bound parameter.
         return self._all(
             "SELECT id, kb_id, config_version, session_id, created_at, outcome, total_ms, ttft_ms, cache_hit, "  # noqa: S608
-            f"confidence, retries, verify, query FROM traces {where} "
+            f"confidence, retries, verify, query, cost FROM traces {where} "
             "ORDER BY created_at DESC LIMIT ? OFFSET ?",
             (*params, limit, offset),
         )
@@ -857,6 +897,23 @@ class Database:
             (connection_id, kind, name, base_url, api_key, key_hint, time.time()),
         )
         return connection_id
+
+    def model_price(self, provider: str, model: str) -> dict[str, float] | None:
+        return self._one("SELECT input, output FROM model_prices WHERE provider = ? AND model = ?", (provider, model))
+
+    def set_model_price(self, provider: str, model: str, price: tuple[float, float] | None) -> None:
+        if price is None:
+            self._run("DELETE FROM model_prices WHERE provider = ? AND model = ?", (provider, model))
+        else:
+            self._run("INSERT OR REPLACE INTO model_prices VALUES (?, ?, ?, ?)", (provider, model, *price))
+
+    def costs(self, since: float) -> list[dict[str, Any]]:
+        """What each chatbot's answers cost since a time; questions counts only the ones that had a price."""
+        return self._all(
+            "SELECT kb_id, COUNT(cost) AS questions, SUM(cost) AS cost FROM traces "
+            "WHERE created_at >= ? AND cost IS NOT NULL GROUP BY kb_id ORDER BY SUM(cost) DESC",
+            (since,),
+        )
 
     def list_connections(self) -> list[dict[str, Any]]:
         return self._all("SELECT * FROM model_connections ORDER BY created_at")

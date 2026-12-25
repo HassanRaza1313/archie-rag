@@ -11,6 +11,10 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - Sources open on their original page with the passage highlighted (PDFs and images).
 - Sources show when they were last changed; old ones are marked, and the newer of two that disagree is preferred.
   Documents indexed before this version get dates once they are read again.
+- What answers cost: set a paid model's price under Preferences › Prices; each answer shows its cost in Activity and
+  Status adds them up per chatbot.
+- Request traces can go to Langfuse, Phoenix, Grafana, Datadog and other OpenTelemetry tools.
+- A new version copies the database aside before changing it (`before-upgrade/` in the state folder).
 - An MCP server (`/mcp`): AI agents can list chatbots, ask them and search their documents.
 
 ## 0.1.0 (2026-12-25)

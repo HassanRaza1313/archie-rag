@@ -289,6 +289,11 @@ class Agent:
             trace.error = {"stage": current_stage, "type": type(exc).__name__, "message": str(exc)[:500]}
             yield {"type": "error", "message": "Something went wrong; see the trace for details.", "trace_id": trace.id}
         finally:
+            price = self.db.model_price(config.generation.provider, config.generation.model)
+            if price:  # at today's price, so a later change leaves past answers as they were
+                sent = trace.tokens.get("prompt", 0) + trace.helper_tokens[0]
+                written = trace.tokens.get("completion", 0) + trace.helper_tokens[1]
+                trace.cost = round((sent * price["input"] + written * price["output"]) / 1_000_000, 8)
             self._finish(trace)
 
     async def search(self, kb_id: str, query: str) -> list[dict[str, Any]]:
@@ -355,6 +360,7 @@ class Agent:
         self, kb: dict[str, Any], config: KnowledgeBaseConfig, request: ChatRequest, trace: Trace, targets: list[Target]
     ) -> AsyncIterator[Event]:
         llm = self.providers.get(config.generation.provider)
+        trace.model = config.generation.model
         session_id = f"{kb['id']}:{request.session_id}" if request.session_id else None  # one chatbot's memory only
         history = (
             await asyncio.to_thread(self.db.turns, session_id, config.cache.memory_turns, time.time() - MEMORY_TTL_S)
@@ -369,7 +375,9 @@ class Agent:
             with trace.span("condense"):
                 transcript = "\n".join(f"User: {q}\nAssistant: {a[:600]}" for q, a in history)
                 question = (
-                    await self._complete(llm, config, CONDENSE_PROMPT.format(history=transcript, question=question))
+                    await self._complete(
+                        llm, config, CONDENSE_PROMPT.format(history=transcript, question=question), trace
+                    )
                     or question
                 )
             condensed = True
@@ -422,7 +430,9 @@ class Agent:
         if "decompose" in config.agent.strategies and looks_multi_part(question):
             yield {"type": "status", "stage": "decompose"}
             with trace.span("decompose"):
-                lines = (await self._complete(llm, config, DECOMPOSE_PROMPT.format(question=question))).splitlines()
+                lines = (
+                    await self._complete(llm, config, DECOMPOSE_PROMPT.format(question=question), trace)
+                ).splitlines()
             sub_questions = [line.strip(" -•\t") for line in lines if line.strip(" -•\t")][:3]
             if len(sub_questions) > 1:
                 queries = sub_questions
@@ -472,7 +482,7 @@ class Agent:
             yield {"type": "status", "stage": f"reformulate:{strategy}"}
             if strategy == "rewrite":
                 with trace.span("rewrite"):
-                    rewritten = await self._complete(llm, config, REWRITE_PROMPT.format(question=question))
+                    rewritten = await self._complete(llm, config, REWRITE_PROMPT.format(question=question), trace)
                 queries = [rewritten or question]
             else:  # broaden: more candidates, no filters, every group
                 candidates, filters, routed = candidates * 2, None, targets
@@ -552,7 +562,7 @@ class Agent:
                 elif config.agent.verification == "citations":
                     verdict, reason = verify_citations(answer, len(sources))
                 else:
-                    verdict, reason = await self._judge(llm, config, prompt, answer)
+                    verdict, reason = await self._judge(llm, config, prompt, answer, trace)
         trace.verify = verdict
         outcome = "answered"
         if verdict == "fail" and config.agent.on_verify_fail == "abstain":
@@ -675,7 +685,7 @@ class Agent:
                 if redacts_prompt(config, llm):
                     described = Redactor(config.privacy.detectors).redact(described)
                 prompt = tables.QUERY_PROMPT.format(tables=described, question=question)
-                query = tables.query_of(await self._complete(llm, config, prompt, max_tokens=500))
+                query = tables.query_of(await self._complete(llm, config, prompt, trace, max_tokens=500))
                 if query is None:
                     trace.decide("tables: the question needs no calculation")
                     return None
@@ -683,7 +693,7 @@ class Agent:
                     result = await asyncio.to_thread(workspace.run, query)
                 except tables.QueryError as exc:
                     fix = tables.FIX_PROMPT.format(prompt=prompt, query=query, error=exc)
-                    query = tables.query_of(await self._complete(llm, config, fix, max_tokens=500))
+                    query = tables.query_of(await self._complete(llm, config, fix, trace, max_tokens=500))
                     if query is None:
                         trace.decide(f"tables: gave up on a query that failed ({exc})")
                         return None
@@ -757,18 +767,21 @@ class Agent:
         )
 
     async def _complete(
-        self, llm: ModelProvider, config: KnowledgeBaseConfig, prompt: str, max_tokens: int = 200
+        self, llm: ModelProvider, config: KnowledgeBaseConfig, prompt: str, trace: Trace, max_tokens: int = 200
     ) -> str:
         """A short, deterministic helper call (condense, rewrite, decompose, judge)."""
         options = self._chat_options(config, max_tokens=max_tokens, temperature=0.0)
         options.thinking = False
         messages = [{"role": "user", "content": prompt}]
-        return "".join([token async for token in llm.chat(messages, options)]).strip().strip('"')
+        reply = "".join([token async for token in llm.chat(messages, options)])
+        trace.helper_tokens[0] += options.usage.prompt_tokens or estimate_tokens(prompt)
+        trace.helper_tokens[1] += options.usage.completion_tokens
+        return reply.strip().strip('"')
 
     async def _judge(
-        self, llm: ModelProvider, config: KnowledgeBaseConfig, prompt: str, answer: str
+        self, llm: ModelProvider, config: KnowledgeBaseConfig, prompt: str, answer: str, trace: Trace
     ) -> tuple[str, str]:
-        reply = await self._complete(llm, config, JUDGE_PROMPT.format(sources=prompt, answer=answer))
+        reply = await self._complete(llm, config, JUDGE_PROMPT.format(sources=prompt, answer=answer), trace)
         match = re.search(r"\{.*\}", reply, re.DOTALL)
         try:
             verdict = json.loads(match.group()).get("verdict", "") if match else ""

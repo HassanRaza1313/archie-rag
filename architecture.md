@@ -62,6 +62,7 @@ backend/src/ragkit/
   jobs.py         build pipeline and worker loop
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
   tables.py       spreadsheets and record fields as tables; the sandboxed query behind exact figures
+  otel.py         optional OpenTelemetry export of request traces
   pages.py        the original page behind a passage, marked; document dates
   isolation.py    memory cap and stop button for child processes that read untrusted files
   gateway.py      chatbots for other software: OpenAI-compatible endpoint and MCP server
@@ -397,6 +398,15 @@ Build telemetry: per-stage counts, timings and throughput; failures per document
 pages, OCR'd pages, tables, chunks, chunk-token p50/p95). Span names follow OpenTelemetry conventions so an OTLP
 exporter can be added without touching call sites.
 
+`otel.py` can also send each finished request to an OpenTelemetry receiver over HTTP: one span for the question and one
+per stage, with the standard generative-AI names for model and tokens. OpenTelemetry's own `OTEL_*` variables configure
+it, and sending runs in the background. The question goes as Archie stores it, with personal details removed (not at
+all at the minimal level); prompts, passages and answers are never sent.
+
+Cost is worked out when a request ends, from the prices in `model_prices` (US dollars per million tokens, entered by an
+owner: no built-in list, which would go stale unnoticed). It covers writing the answer and every helper call.
+shortcut: query embeddings, index builds and quality runs are not priced; add them when their share of a bill matters.
+
 ### 8.1 The seven observability concerns (`observability.py`, `deploy/observability/`)
 
 | Concern | How |
@@ -426,6 +436,7 @@ exporter can be added without touching call sites.
 | `GET/POST /api/users`, `PATCH/DELETE /api/users/{id}`, `POST /api/users/{id}/invite`, `GET /api/audit` | People and the change history (owners only) |
 | `GET/POST /api/keys` `{name, kb_id, scope}`, `DELETE /api/keys/{id}` | Scoped API keys (owners only); the key is returned once, on creation |
 | `GET /api/kbs/{id}/passages/{passage}/page?page=` | The original page as a PNG with the passage marked (viewers may; PDFs and images); only pages the passage is on |
+| `GET /api/prices`, `PUT /api/prices`, `GET /api/costs?days=` | Prices of paid answer models (owners set them) and what answers cost per chatbot |
 | `GET /v1/models`, `POST /v1/chat/completions` | OpenAI-compatible: chatbots as models, streaming or not; the full `done` event comes along as `archie` |
 | `POST /mcp` | MCP server (streamable HTTP, stateless): tools `list_chatbots`, `ask`, `search` |
 | `GET/POST /api/source-accounts`, `DELETE /api/source-accounts/{id}` | Connector accounts: owners add (checked live) and remove; editors list |
@@ -444,6 +455,12 @@ exporter can be added without touching call sites.
 | `GET/PUT /api/kbs/{id}/golden`, `POST …/golden/draft` `{count}` | The chatbot's saved test questions; drafted ones to review |
 
 OpenAPI docs at `/docs`. Streams are SSE over `fetch`, so they work with POST bodies and auth headers.
+
+### Stability
+
+`/v1` and `/mcp` follow OpenAI's and MCP's formats and are safe to build on: they change only with a major version.
+Everything under `/api/` serves Archie's own interface. Until 1.0 it may change in a minor version; the changelog says
+when it does. Chatbot settings are versioned, and settings saved by an older version keep loading.
 
 ## 10. Frontend
 

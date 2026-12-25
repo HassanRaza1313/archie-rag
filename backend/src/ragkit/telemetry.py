@@ -2,8 +2,7 @@
 
 A ``Trace`` records stage spans (timings + attributes), the candidate funnel, agent decisions and the outcome.
 It is persisted to SQLite (UI telemetry) and summarised as one log line, so logs stay readable while the
-detail stays queryable. Span names and attributes follow OpenTelemetry conventions, so an OTLP exporter can be
-added without changing call sites.
+detail stays queryable. ``otel`` can also send it to an observability tool.
 """
 
 from __future__ import annotations
@@ -44,6 +43,9 @@ class Trace:
     verify: str | None = None
     ttft_ms: float | None = None
     tokens: dict[str, int] = field(default_factory=dict)
+    helper_tokens: list[int] = field(default_factory=lambda: [0, 0])  # in, out: rewriting, queries, judging
+    model: str | None = None
+    cost: float | None = None  # US dollars; None when the model has no price
     error: dict[str, str] | None = None
     prompt: str | None = None
     _clock: float = field(default_factory=time.perf_counter, repr=False)
@@ -89,12 +91,15 @@ class Trace:
             "retries": self.retries,
             "verify": self.verify,
             "query": self.query,
+            "cost": self.cost,
             "data": {
                 "spans": self.spans,
                 "decisions": self.decisions,
                 "funnel": self.funnel,
                 "candidates": candidates,
                 "tokens": self.tokens,
+                "helper_tokens": self.helper_tokens,
+                "model": self.model,
                 "error": self.error,
                 "prompt": self.prompt if verbose else None,
             },

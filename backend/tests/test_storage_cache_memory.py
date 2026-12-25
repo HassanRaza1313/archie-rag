@@ -85,6 +85,7 @@ def test_traces_filter_and_purge(db: Database) -> None:
                 "retries": 0,
                 "verify": "pass",
                 "query": "q",
+                "cost": None,
                 "data": {"spans": []},
             }
         )

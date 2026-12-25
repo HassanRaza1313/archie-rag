@@ -17,6 +17,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from "reac
 import { can, useMe } from "../features/account/auth";
 import { KeysGroup } from "../features/models/KeysGroup";
 import { ModelsGroup } from "../features/models/ModelsGroup";
+import { PricesGroup } from "../features/models/PricesGroup";
 import { SourcesGroup } from "../features/models/SourcesGroup";
 import { api, getApiKey, type KnowledgeBase, setApiKey } from "../lib/api";
 import { Button, cn, Dialog, ErrorNote, Group, Input, Row, Segmented, StatusDot } from "./ui";
@@ -277,6 +278,7 @@ function PreferencesDialog({
         </Group>
         <AccountGroup />
         <ModelsGroup />
+        <PricesGroup />
         <SourcesGroup />
         <KeysGroup />
         {me.data?.via !== "account" && (

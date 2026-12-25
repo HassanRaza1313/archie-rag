@@ -29,7 +29,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from ragkit import __version__, connections
+from ragkit import __version__, connections, otel
 from ragkit.accounts import (
     INVITE_DAYS,
     KEY_PREFIX,
@@ -89,7 +89,7 @@ from ragkit.sources import (
     resolve_root,
 )
 from ragkit.storage import Database, JobConflictError
-from ragkit.telemetry import request_id_var
+from ragkit.telemetry import Trace, request_id_var
 from ragkit.textutil import bm25_document_vector, estimate_tokens
 from ragkit.web import WebError, probe_site
 
@@ -176,6 +176,15 @@ class UserChange(BaseModel):
     disabled: bool | None = None
 
 
+class PriceBody(BaseModel):
+    """US dollars per million tokens; both empty removes the price."""
+
+    provider: str = Field(min_length=1, max_length=64)
+    model: str = Field(min_length=1, max_length=200)
+    input: float | None = Field(default=None, ge=0, le=100_000)
+    output: float | None = Field(default=None, ge=0, le=100_000)
+
+
 class ConnectionBody(BaseModel):
     kind: Literal["anthropic", "openai", "gemini", "ollama", "compatible"]
     name: str = Field("", max_length=60)
@@ -238,6 +247,13 @@ def create_app(
         index = VectorIndex(settings)
         registry = providers or ProviderRegistry(settings, db)
         metrics = Metrics(db, settings.qdrant_mode)
+        exporter = otel.exporter()
+
+        def observe(trace: Trace) -> None:
+            metrics.observe_trace(trace)
+            if exporter:
+                exporter.export(trace)
+
         context = AppContext(
             settings=settings,
             db=db,
@@ -245,7 +261,7 @@ def create_app(
             providers=registry,
             metrics=metrics,
             pages=PageRenderer(settings.parse_memory_mb),
-            agent=Agent(db, index, registry, AnswerCache(db), observer=metrics.observe_trace),
+            agent=Agent(db, index, registry, AnswerCache(db), observer=observe),
             builder=Builder(db, index, registry, settings),
         )
         if in_process_worker:
@@ -259,6 +275,8 @@ def create_app(
             if context.worker_task:
                 await context.worker_task
             context.pages.close()
+            if exporter:
+                await asyncio.to_thread(exporter.close)  # sends what is still queued
             await registry.close()
             index.close()
             db.close()
@@ -716,6 +734,38 @@ def create_app(
             raise HTTPException(409, f"Used by {', '.join(users)}. Switch them to another model first.")
         context.db.delete_connection(connection_id)
         context.providers.forget(connection_id)
+
+    @app.get("/api/prices")
+    async def prices(context: Ctx) -> list[dict[str, Any]]:
+        """The answer models chatbots use now that may charge per token, with their price if one is set."""
+        names = {row["id"]: row for row in await asyncio.to_thread(_connections, context)}
+        used: dict[tuple[str, str], list[str]] = {}
+        for kb in context.db.list_kbs():
+            generation = context.db.get_config(kb["id"])[1].generation
+            used.setdefault((generation.provider, generation.model), []).append(kb["name"])
+        return [
+            {
+                "provider": provider,
+                "provider_name": names[provider]["name"],
+                "model": model,
+                "chatbots": chatbots,
+                "price": context.db.model_price(provider, model),
+            }
+            for (provider, model), chatbots in sorted(used.items())
+            if provider in names and names[provider]["kind"] != "ollama"
+        ]
+
+    @app.put("/api/prices", status_code=204)
+    async def set_price(body: PriceBody, context: Ctx) -> None:
+        if (body.input is None) != (body.output is None):
+            raise HTTPException(422, "Enter both prices: for text sent to the model and for text it writes.")
+        price = (body.input, body.output) if body.input is not None and body.output is not None else None
+        context.db.set_model_price(body.provider, body.model, price)
+
+    @app.get("/api/costs")
+    async def costs(context: Ctx, days: int = 30) -> dict[str, Any]:
+        days = min(max(days, 1), 365)
+        return {"days": days, "chatbots": context.db.costs(time.time() - days * 86400)}
 
     # Connector accounts: owners add them (checked live, secrets encrypted); editors pick one per chatbot
 
