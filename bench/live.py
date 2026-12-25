@@ -56,7 +56,7 @@ PLACES = ["Berlin", "Lyon", "Porto", "Leeds", "Turin", "Ghent", "Malmo", "Cork",
 
 def write_corpus(folder: Path, count: int) -> None:
     """Handbooks that differ only in place, topic and numbers: hard to tell apart, like a real company's."""
-    chance = random.Random(7)  # noqa: S311 - the same corpus every time
+    chance = random.Random(7)  # the same corpus every time
     folder.mkdir(parents=True, exist_ok=True)
     for number in range(count):
         place, floor = PLACES[number % len(PLACES)], number // len(PLACES)
@@ -64,10 +64,10 @@ def write_corpus(folder: Path, count: int) -> None:
         for topic in chance.sample(TOPICS, 5):
             days, cost, room = chance.randint(2, 30), chance.randint(10, 900), chance.randint(100, 999)
             parts.append(
-                f"## {topic}\n\nFor {topic.lower()} at the {place} office, building {floor}, write to the desk in room "
-                f"{room} at least {days} days ahead. Costs up to {cost} euros are approved by the team lead; anything "
-                f"above goes to the site manager. Requests are answered within {chance.randint(1, 9)} working days, and "
-                f"changes after that need a new request with the old number on it.\n"
+                f"## {topic}\n\nFor {topic.lower()} at the {place} office, building {floor}, write to the desk in "
+                f"room {room} at least {days} days ahead. Costs up to {cost} euros are approved by the team lead; "
+                f"anything above goes to the site manager. Requests are answered within {chance.randint(1, 9)} "
+                f"working days, and changes after that need a new request with the old number on it.\n"
             )
         (folder / f"{place.lower()}-{floor}.md").write_text("\n".join(parts), encoding="utf-8")
 

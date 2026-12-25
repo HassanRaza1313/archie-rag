@@ -43,7 +43,7 @@ jobs:
         with:
           version: "0.13.5"
           python-version: "3.12"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --extra dev --extra rerank
         working-directory: backend
       - name: Get a small model and the default search model
         run: |
@@ -78,7 +78,7 @@ jobs:
         with:
           version: "0.13.5"
           python-version: "3.12"
-      - run: uv sync --frozen --extra dev
+      - run: uv sync --frozen --extra dev --extra rerank
         working-directory: backend
       - name: Start Archie with a stand-in model that writes 50 words a second
         working-directory: backend
