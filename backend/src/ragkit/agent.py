@@ -20,14 +20,16 @@ import logging
 import re
 import time
 from collections.abc import AsyncIterator, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ragkit import claims, tables
+from ragkit import scope as scope_of
 from ragkit.access import MANAGER, STRANGER, Hidden, Reader, hidden_from, view_key
 from ragkit.cache import AnswerCache, scope_key
 from ragkit.config import KnowledgeBaseConfig
+from ragkit.enrichment import SUMMARY
 from ragkit.index import VectorIndex
 from ragkit.privacy import Redactor, redact
 from ragkit.providers import ChatOptions, ModelProvider, ProviderError, ProviderRegistry, Reranker
@@ -96,6 +98,7 @@ class Target:
     config: KnowledgeBaseConfig  # the group's built settings, with the asking chatbot's ranking and context
     index_hash: str
     hidden: Hidden  # what this reader may not see of it
+    only: list[str] | None = None  # the documents this question is limited to; None for all of them
 
 
 @dataclass
@@ -223,11 +226,24 @@ def answer_summary(trace: Trace) -> dict[str, Any]:
     }
 
 
+def _within(filters: dict[str, Any] | None, only: list[str] | None) -> dict[str, Any] | None:
+    """The caller's filters, and the documents a question is limited to."""
+    if only is None:
+        return filters
+    asked = (filters or {}).get("document_uri")
+    if asked is not None:
+        wanted = asked if isinstance(asked, list) else [asked]
+        only = [uri for uri in only if uri in wanted]
+    return {**(filters or {}), "document_uri": only}
+
+
 def suggest_questions(payloads: list[dict[str, Any]], limit: int = 3) -> list[str]:
     """Starter questions from section headings, one document at a time, for the empty chat."""
     by_document: dict[str, list[str]] = {}
     for payload in payloads:
         title = str(payload.get("title") or payload.get("file_name") or "").strip()
+        if payload.get("content_type") == SUMMARY:
+            continue
         section = str(payload.get("section") or "").split(" › ")[-1].strip()
         if not title or not section or section == title or len(section) > 60:
             continue
@@ -338,6 +354,8 @@ class Agent:
                 message = "Build this chatbot, or the chatbots it searches, first."
             yield {"type": "error", "message": message, "trace_id": trace.id}
             return
+        if any(request.filters.get(name) for name in scope_of.CHOICES):
+            targets = await asyncio.to_thread(self._pick, targets, request.filters, trace)
         current_stage = "prepare"
         try:
             async for event in self._answer(kb, config, request, trace, targets):
@@ -545,7 +563,10 @@ class Agent:
             calculation = asyncio.create_task(self._calculate(llm, config, question, routed, trace))
 
         reranker = await self._reranker(config, trace)
-        candidates, filters = config.retrieval.candidates, request.filters or None
+        candidates = config.retrieval.candidates
+        filters = {key: value for key, value in request.filters.items() if key not in scope_of.CHOICES} or None
+        everywhere = routed
+        routed = await self._named(question, targets, trace) or routed
         retry_strategies = [s for s in config.agent.strategies if s != "decompose"]
         attempt = 0
         while True:
@@ -562,6 +583,10 @@ class Agent:
                 result = await self._retrieve_all(queries, vectors, routed, config, reranker, filters, candidates)
                 attributes.update(result.funnel, confidence=result.confidence)
             confident = bool(result.selected) and result.confidence >= config.agent.confidence_threshold
+            if not confident and routed is not everywhere and not attempt:
+                trace.decide("nothing good in the named document: searched everything")
+                routed = everywhere
+                continue
             if confident or attempt >= config.agent.max_reformulations or not retry_strategies:
                 break
             strategy = retry_strategies[attempt % len(retry_strategies)]
@@ -573,8 +598,8 @@ class Agent:
                 with trace.span("rewrite"):
                     rewritten = await self._complete(llm, config, REWRITE_PROMPT.format(question=question), trace)
                 queries = [rewritten or question]
-            else:  # broaden: more candidates, no filters, every group
-                candidates, filters, routed = candidates * 2, None, targets
+            else:  # broaden: more candidates, every group; what the person limited it to still holds
+                candidates, routed = candidates * 2, targets
 
         if calculation:
             yield {"type": "status", "stage": "calculate"}
@@ -691,6 +716,36 @@ class Agent:
             "trace_id": trace.id,
         }
 
+    def _pick(self, targets: list[Target], filters: dict[str, Any], trace: Trace) -> list[Target]:
+        """The targets limited to the folder or kind a person picked."""
+        limited = []
+        for target in targets:
+            uris = scope_of.picked(self.db.document_reports(target.collection), filters)
+            limited.append(replace(target, only=[uri for uri in uris if not target.hidden.covers(uri)]))
+        trace.decide(f"limited to {sum(len(t.only or ()) for t in limited)} documents the person picked")
+        return [t for t in limited if t.only] or limited[:1]
+
+    async def _named(self, question: str, targets: list[Target], trace: Trace) -> list[Target]:
+        """The targets limited to documents the question names; empty when it names none."""
+        if not scope_of.may_name_document(question):
+            return []
+
+        def find() -> list[Target]:
+            found = []
+            for target in targets:
+                # shortcut: reads every document's title for such a question; keep titles in memory past ~20,000.
+                uris = scope_of.named(question, self.db.document_reports(target.collection), target.hidden)
+                if target.only is not None:
+                    uris = [uri for uri in uris if uri in set(target.only)]
+                if uris:
+                    found.append(replace(target, only=uris))
+            return found
+
+        found = await asyncio.to_thread(find)
+        if found:
+            trace.decide("the question names " + ", ".join(uri for t in found for uri in t.only or ()))
+        return found
+
     async def _retrieve_all(
         self,
         queries: list[str],
@@ -711,7 +766,7 @@ class Agent:
                     config=target.config,
                     index=self.index,
                     reranker=reranker,
-                    filters=filters,
+                    filters=_within(filters, target.only),
                     candidates=candidates,
                     hidden=target.hidden,
                 )

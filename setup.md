@@ -324,6 +324,20 @@ claude mcp add --transport http archie http://localhost:8080/mcp --header "Autho
 A key limited to one chatbot sees only that one. In Open WebUI, choose another model for titles and tags (Admin
 Settings › Interface), or those requests are answered from your documents too.
 
+### Asking about part of the documents
+Under the question box, **Look in** limits a question to one folder. Turn on **Settings › Enrichment › Describe each
+document** and rebuild to pick a kind of document too (policy, manual, contract…). This takes one model call per
+document, again only when a document changes.
+
+- Archie also writes a short summary with the document's headings. It is searched like a passage and cited as "Summary
+  written by Archie", so "what is the staff handbook about?" has an answer. See or check it under Documents.
+- A summary is never written from passages left out of search, and is set aside when a passage is changed afterwards.
+- Naming a document works without any setting: "what does the travel policy say about trains?" or "…in rules.pdf?"
+  looks there first, and everywhere else when that finds nothing good. The phrasing is English; file names with their
+  ending work in any language.
+- Through the API, send `"filters": {"folder": "hr"}` or `{"kind": "Policy"}` with a chat.
+- Totals from spreadsheets are not calculated while a limit is on.
+
 ### Figures from spreadsheets
 
 Every sheet of an .xlsx, .csv or .tsv file is also kept as a table (in `tables/` under the state folder, rebuilt with the

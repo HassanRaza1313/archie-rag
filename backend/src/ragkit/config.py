@@ -161,7 +161,7 @@ class ChunkingConfig(BaseModel):
 class EnrichmentConfig(BaseModel):
     model_config = stage(
         "Enrichment",
-        "A chat model describes each chunk at build time so search finds it more often. One model call per chunk.",
+        "A chat model describes chunks and documents at build time so search finds them more often.",
         rebuild=True,
     )
     context: bool = option(
@@ -171,6 +171,12 @@ class EnrichmentConfig(BaseModel):
     )
     questions: bool = option(False, "Write likely questions", "Add questions each chunk answers to its search text.")
     keywords: bool = option(False, "Write keywords", "Add search keywords and synonyms to each chunk.")
+    documents: bool = option(
+        False,
+        "Describe each document",
+        'Write a short summary of each document and name its kind (policy, contract, report…). Answers "what is this '
+        'about?" and lets people look in one kind only. One model call per document.',
+    )
     provider: str = option("ollama", "Provider", "Where the enrichment model runs.", pattern=PROVIDER_ID)
     model: str = option(
         "qwen3.5:9b", "Model", "Chat model for enrichment. A small fast model is usually enough.", min_length=1
@@ -187,7 +193,7 @@ class EnrichmentConfig(BaseModel):
 
     @property
     def enabled(self) -> bool:
-        return self.context or self.questions or self.keywords
+        return self.context or self.questions or self.keywords or self.documents
 
 
 class EmbeddingConfig(BaseModel):
@@ -441,6 +447,8 @@ class KnowledgeBaseConfig(BaseModel):
     def index_fingerprint(self) -> str:
         """Hash of everything baked into the vectors; a change means the index must be rebuilt."""
         payload = {name: getattr(self, name).model_dump() for name in INDEX_STAGES}
+        if not self.enrichment.documents:  # off changes nothing, so older indexes stay valid
+            del payload["enrichment"]["documents"]
         payload["redact_at_ingest"] = self.privacy.redact_at_ingest
         return _digest(payload)
 

@@ -214,6 +214,8 @@ function ChunkCard({ kbId, uri, chunk }: { kbId: string; uri: string; chunk: Doc
   );
 }
 
+const counted = (count: number, noun: string) => `${count} ${noun}${count === 1 ? "" : "s"}`;
+
 function DocumentDetail({ kbId, uri }: { kbId: string; uri: string }) {
   const detail = useQuery({ queryKey: ["chunks", kbId, uri], queryFn: () => api.documentChunks(kbId, uri) });
   const documents = useQuery({ queryKey: ["documents", kbId], queryFn: () => api.documents(kbId) });
@@ -227,10 +229,11 @@ function DocumentDetail({ kbId, uri }: { kbId: string; uri: string }) {
         description={
           document
             ? [
+                document.report.kind,
                 READERS[document.report.reader ?? ""],
                 TEMPLATES[document.report.template ?? ""],
-                document.report.pages ? `${document.report.pages} pages` : null,
-                `${document.chunk_count} passages`,
+                document.report.pages ? counted(document.report.pages, "page") : null,
+                counted(document.chunk_count - (document.report.summary ? 1 : 0), "passage"),
               ]
                 .filter(Boolean)
                 .join(" · ")
@@ -250,6 +253,14 @@ function DocumentDetail({ kbId, uri }: { kbId: string; uri: string }) {
               <span key={note}>{note}</span>
             ))}
           </div>
+        )}
+        {document?.report.summary && (
+          <section aria-label="Summary" className="max-w-3xl space-y-1 text-base">
+            <p>{document.report.summary}</p>
+            <p className="text-xs text-slate">
+              Summary written by Archie. It is searched too, unless you change a passage below.
+            </p>
+          </section>
         )}
         <p className="max-w-3xl text-sm text-slate">
           Edits are searched straight away and kept when the chatbot is rebuilt, until the file itself changes.

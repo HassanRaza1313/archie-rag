@@ -29,17 +29,29 @@ import {
   StatusBadge,
   TextArea,
 } from "../../components/ui";
-import { type AnswerSummary, api, type ChatEvent, type Claim, chatBase, type Source, streamChat } from "../../lib/api";
+import {
+  type AnswerSummary,
+  api,
+  type ChatEvent,
+  type Claim,
+  chatBase,
+  type LookIn,
+  type Source,
+  streamChat,
+} from "../../lib/api";
 import { formatMs, longDate, pages } from "../../lib/format";
 import { can, useMe } from "../account/auth";
 import { BuildProgress, useLiveJob } from "../build/BuildPage";
 import { STAGE_LABELS, splitCitations } from "./citations";
+import { LookInPicker, lookInName } from "./LookIn";
 import { ShareSheet } from "./ShareSheet";
 
 export interface Message {
   id: string;
   role: "user" | "assistant";
   text: string;
+  /** The folder or kind the question was limited to. */
+  within?: string;
   sources: Source[];
   citations: Source[];
   stage?: string;
@@ -610,6 +622,7 @@ export function ChatView({
   actions,
   notReady,
   canTrace = false,
+  limitable = false,
 }: {
   base: string;
   storageKey: string;
@@ -619,6 +632,8 @@ export function ChatView({
   actions?: ReactNode;
   notReady?: ReactNode;
   canTrace?: boolean;
+  /** Offer to limit questions to a folder or kind of document. */
+  limitable?: boolean;
 }) {
   const suggestions = useQuery({
     queryKey: ["suggestions", base],
@@ -630,6 +645,7 @@ export function ChatView({
   const [profile, setProfile] = useState<Profile>(() =>
     readJson(localStorage, "archie.profile", { name: "", preferences: "" }),
   );
+  const [limited, setLimited] = useState<LookIn | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [traceId, setTraceId] = useState<string | null>(null);
@@ -680,7 +696,14 @@ export function ChatView({
       ...current,
       messages: [
         ...current.messages,
-        { id: crypto.randomUUID(), role: "user", text: query, sources: [], citations: [] },
+        {
+          id: crypto.randomUUID(),
+          role: "user",
+          text: query,
+          within: limited ? lookInName(limited) : undefined,
+          sources: [],
+          citations: [],
+        },
         { id: assistantId, role: "assistant", text: "", sources: [], citations: [], streaming: true },
       ],
     }));
@@ -720,6 +743,7 @@ export function ChatView({
         query,
         session_id: conversation.sessionId,
         profile: Object.fromEntries(Object.entries(profile).filter(([, value]) => value.trim())),
+        ...(limited && { filters: limited }),
       };
       for await (const event of await streamChat(base, body, controller.signal)) apply(event);
       setAnnouncement(`Archie answered: ${finalText.replace(/\[S\d+[^\]]*\]/g, "")}`);
@@ -798,10 +822,11 @@ export function ChatView({
           <ol className="mt-6 space-y-9">
             {messages.map((message) =>
               message.role === "user" ? (
-                <li key={message.id} className="flex justify-end">
+                <li key={message.id} className="flex flex-col items-end gap-1">
                   <div className="max-w-[85%] rounded-[18px] rounded-br-md bg-bubble px-4 py-2.5 text-base whitespace-pre-wrap text-bubble-ink">
                     {message.text}
                   </div>
+                  {message.within && <p className="px-2 text-xs text-slate">Looked in {message.within}</p>}
                 </li>
               ) : (
                 <li key={message.id} className="settle">
@@ -885,9 +910,10 @@ export function ChatView({
             </button>
           )}
         </div>
-        <p className="mx-auto mt-1.5 hidden max-w-[46rem] text-center text-xs text-slate md:block">
-          Return to ask · Shift-Return for a new line · / to type a question
-        </p>
+        <div className="mx-auto mt-1.5 flex max-w-[46rem] items-center justify-center gap-3 text-xs text-slate">
+          {limitable && built && <LookInPicker kbId={storageKey} value={limited} onChange={setLimited} />}
+          <p className="hidden md:block">Return to ask · Shift-Return for a new line · / to type a question</p>
+        </div>
       </form>
 
       <QuickLook
@@ -940,6 +966,7 @@ export function ChatPage() {
         documents={data.documents}
         built={Boolean(data.built_version)}
         canTrace
+        limitable
         notReady={
           editor ? (
             <NotReady kbId={kbId} name={data.name} jobId={data.active_job?.id ?? null} />
