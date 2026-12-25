@@ -221,6 +221,20 @@ hash), lasting 14 days. Sign-in is limited to 10 attempts a minute per address, 
 change history. A forgotten password: an owner makes a **New Password Link**. `RAG_API_KEY` keeps working as an
 owner-level key for scripts and monitoring, and must be supplied to create the first owner when it is set.
 
+#### Who sees which documents
+Under **Documents › Limited folders**, an owner limits a folder to chosen people. For everyone else it doesn't exist: its
+documents aren't searched, used in totals, cited, suggested as questions or opened as pages.
+
+- Editors and owners see every document, because they manage them. Give **Can ask** to people who shouldn't.
+- Shared links and "ask" keys belong to nobody in particular, so they never see a limited folder.
+- When limited folders overlap, a person needs to be on every list.
+- A chatbot that searches another one follows the other one's limits too.
+- The limit follows the folder's name. After renaming a folder, check the list: a rule that matches nothing says so.
+- What someone was told before stays in their open conversation.
+
+Archie's limits are its own: permissions in SharePoint, Drive or Confluence are not read. Give a connected account access
+only to what every asker may see, or limit its folders here.
+
 #### What is kept of people's questions
 Per chatbot, under **Settings › Telemetry › Keep questions**:
 

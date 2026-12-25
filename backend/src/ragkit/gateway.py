@@ -22,6 +22,8 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from ragkit import __version__
+from ragkit.access import Reader
+from ragkit.accounts import reader_of
 from ragkit.agent import ChatRequest
 
 if TYPE_CHECKING:
@@ -156,6 +158,7 @@ def _add_openai(app: FastAPI) -> None:
         if len(question.query) > MAX_QUESTION:
             return openai_error(400, f"questions are limited to {MAX_QUESTION} characters", "question_too_long")
 
+        question.reader = reader_of(request.state.identity)
         context: AppContext = request.app.state.context
         head = {"id": f"chatcmpl-{uuid.uuid4().hex}", "created": int(time.time()), "model": kb["id"]}
         events = context.agent.run(kb["id"], question)
@@ -259,6 +262,9 @@ def _add_mcp(app: FastAPI) -> MCPServer:
         except UnknownChatbotError as exc:
             raise ToolError(str(exc)) from exc
 
+    def reader(ctx: Context) -> Reader:
+        return reader_of(http(ctx).state.identity)
+
     def checked(question: str) -> str:
         if not question.strip() or len(question) > MAX_QUESTION:
             raise ToolError(f"ask a question of 1 to {MAX_QUESTION} characters")
@@ -277,7 +283,7 @@ def _add_mcp(app: FastAPI) -> MCPServer:
         kb = await chatbot(ctx, chatbot_name)
         text = ""
         context: AppContext = http(ctx).app.state.context
-        async for event in context.agent.run(kb["id"], ChatRequest(checked(question))):
+        async for event in context.agent.run(kb["id"], ChatRequest(checked(question), reader=reader(ctx))):
             if event["type"] == "token":
                 text += event["text"]
             elif event["type"] == "error":
@@ -296,7 +302,7 @@ def _add_mcp(app: FastAPI) -> MCPServer:
         writing an answer. Use it to read the evidence yourself."""
         kb = await chatbot(ctx, chatbot_name)
         context: AppContext = http(ctx).app.state.context
-        return [_passage(s) for s in await context.agent.search(kb["id"], checked(question))]
+        return [_passage(s) for s in await context.agent.search(kb["id"], checked(question), reader(ctx))]
 
     # Archie's own middleware decides who gets in, on whatever host name it is served, so the SDK's localhost-only
     # check is off. Stateless: any API process can serve any call.

@@ -70,3 +70,54 @@ test("a colleague the owner added gets in with their work account; a stranger do
   await expect(colleague.page.getByRole("heading", { name: "Sign in to Archie" })).toBeVisible();
   await colleague.done();
 });
+
+test("a folder limited to nobody answers its editors and stays silent for a colleague", async ({ page, browser }) => {
+  const question = "What is the night shift allowance?";
+  const ask = async (visitor: Page, chatbot: string) => {
+    await visitor.goto(`/kb/${chatbot}/ask`);
+    const fresh = visitor.getByRole("button", { name: "New Conversation" });
+    await expect(visitor.getByLabel("Your question")).toBeVisible();
+    if (await fresh.isEnabled()) await fresh.click(); // what someone was already told stays on their screen
+    await expect(visitor.getByRole("main")).not.toContainText(question);
+    await visitor.getByLabel("Your question").fill(question);
+    await visitor.getByRole("button", { name: "Ask", exact: true }).click();
+    await expect(visitor.getByRole("button", { name: /helpful/i }).first()).toBeVisible();
+    return visitor.getByRole("main");
+  };
+  await page.goto("/");
+  await page.getByLabel("Email").fill(OWNER.email);
+  await page.getByLabel("Password").fill(OWNER.password);
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Preferences" })).toBeVisible();
+  const { data_roots } = await (await page.request.get("/api/system/capabilities")).json();
+  const made = await page.request.post("/api/kbs", {
+    data: { name: "Staff handbook", config: { source: { path: `${data_roots[0]}/sample` } } },
+  });
+  const { id } = await made.json();
+  await page.request.post(`/api/kbs/${id}/builds`);
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/kbs/${id}`)).json()).status, { timeout: 40_000 })
+    .toBe("ready");
+
+  const colleague = await elsewhere(browser);
+  await continueAs(colleague.page, "Ada Colleague");
+  await expect(await ask(colleague.page, id)).toContainText("night-shifts.md");
+
+  await page.goto(`/kb/${id}/manage/documents`);
+  await page.getByRole("button", { name: "Limit a Folder…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Limit a Folder" });
+  await dialog.getByLabel("Folder", { exact: true }).selectOption("hr");
+  await dialog.getByRole("button", { name: "Limit", exact: true }).click();
+  await expect(page.getByText("Only editors and owners")).toBeVisible();
+
+  await expect(await ask(colleague.page, id)).not.toContainText("night-shifts.md");
+  await expect(await ask(page, id)).toContainText("night-shifts.md");
+
+  await page.goto(`/kb/${id}/manage/documents`);
+  await page.getByRole("button", { name: "Change hr" }).click();
+  await page.getByLabel("Ada Colleague").check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Ada Colleague")).toBeVisible();
+  await expect(await ask(colleague.page, id)).toContainText("night-shifts.md");
+  await colleague.done();
+});

@@ -40,6 +40,8 @@ retrieved and decided. (The Python package and CLI are called `ragkit`.)
   apps and scripts, owners make API keys limited to one chatbot and to asking or managing, revocable at once.
 - **Sign in with work accounts.** Google, Microsoft, Okta or any OpenID Connect service, next to passwords, with three
   access levels and a history of every change.
+- **Right answers for the right people.** Limit a folder to chosen people; nobody else's answers, totals or sources ever
+  draw on it.
 - **Works with other tools.** Every chatbot is also a model on an OpenAI-compatible endpoint (Open WebUI, Slack bots,
   any OpenAI client) and a tool on an MCP server (Claude and other AI agents), with the same checked, cited answers.
 - **Builds as jobs.** Incremental, resumable, cancellable, with a live stage timeline and zero-downtime index swaps.

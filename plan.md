@@ -206,7 +206,7 @@ server-side sessions, an audit log). Single sign-on
 | | B4 Backup and restore (`rag backup`) | No recovery path today |
 | C Security and privacy | C1 Hashed, rotatable keys stored in the database | Keys live in environment variables |
 | | C2 Retention and erasure: question storage off, redacted or full per chatbot; export; delete purges everything | GDPR erasure and minimisation |
-| | C3 Access filters that can never be dropped (per-document permissions) | Needed before connectors bring permissions; the broaden retry drops user filters by design |
+| | C3 Access filters that can never be dropped (per-document permissions; done with Archie's own rules, reading each source's permissions comes later) | Needed before connectors bring permissions; the broaden retry drops user filters by design |
 | | C4 (done) Prompt-injection defences for untrusted sources: hidden text stripped, instruction-like passages flagged | Connectors and web pages are untrusted |
 | | C5 (done, with Grype) Dependency and image scanning in CI (pip-audit, npm audit, Trivy), SBOM | Supply chain |
 | D Reads everything | D1 Images (PNG, JPEG, TIFF, WebP) through OCR | Scans and screenshots are common |

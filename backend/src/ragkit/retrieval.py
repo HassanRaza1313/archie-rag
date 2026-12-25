@@ -16,6 +16,7 @@ import statistics
 from dataclasses import dataclass
 from typing import Any
 
+from ragkit.access import NOTHING, Hidden
 from ragkit.config import KnowledgeBaseConfig
 from ragkit.index import Hit, VectorIndex
 from ragkit.providers import Reranker
@@ -217,13 +218,23 @@ async def retrieve(
     reranker: Reranker | None,
     filters: dict[str, Any] | None,
     candidates: int,
+    hidden: Hidden = NOTHING,
 ) -> RetrievalResult:
     mode = config.retrieval.mode
     dense_vector = query_vector if mode in ("hybrid", "dense") else None
     sparse_vector = bm25_query_vector(query) if mode in ("hybrid", "keyword") else None
     dense, keyword = await asyncio.to_thread(
-        index.search, collection, dense_vector, sparse_vector, candidates, filters, config.retrieval.search_ef
+        index.search,
+        collection,
+        dense_vector,
+        sparse_vector,
+        candidates,
+        filters,
+        config.retrieval.search_ef,
+        hidden.uris,
     )
+    dense = [hit for hit in dense if not hidden.covers(hit.payload.get("document_uri"))]
+    keyword = [hit for hit in keyword if not hidden.covers(hit.payload.get("document_uri"))]
     pool = to_candidates(dense, keyword)
     fused = fuse_dbsf(pool) if config.fusion.method == "dbsf" else fuse_rrf(pool, config.fusion.rrf_k)
     funnel = {"dense": len(dense), "keyword": len(keyword), "fused": len(fused)}

@@ -34,6 +34,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 from ragkit import __version__, connections, otel, sso
+from ragkit.access import STRANGER, Reader, folder_choices, hidden_from, inside
 from ragkit.accounts import (
     INVITE_DAYS,
     KEY_PREFIX,
@@ -47,6 +48,7 @@ from ragkit.accounts import (
     new_token,
     password_problem,
     rank,
+    reader_of,
     required_role,
     token_hash,
 )
@@ -176,6 +178,15 @@ class SignInServiceBody(BaseModel):
     client_secret: str = Field(min_length=1, max_length=1000)
     app_url: str = Field(pattern=r"^https?://[^/?#\s]+$", max_length=300)  # where people open Archie
     domains: list[Annotated[str, Field(pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")]] = Field([], max_length=20)
+
+
+class AccessRule(BaseModel):
+    folder: str = Field(min_length=1, max_length=2000)
+    people: list[str] = Field(max_length=1000)  # user ids; none means editors and owners only
+
+
+class AccessBody(BaseModel):
+    rules: list[AccessRule] = Field(max_length=200)
 
 
 class JoinBody(BaseModel):
@@ -1119,15 +1130,39 @@ def create_app(
             raise HTTPException(404, "file not found")
         (folder / name).unlink()
 
-    async def suggest(context: AppContext, kb: dict[str, Any]) -> list[str]:
+    async def suggest(context: AppContext, kb: dict[str, Any], reader: Reader) -> list[str]:
         if not kb["active_collection"]:
             return []
         payloads = await asyncio.to_thread(context.index.sample_payloads, kb["active_collection"], 64)
-        return suggest_questions(payloads)
+        hidden = hidden_from(context.db, kb, reader)  # a heading can say as much as its text
+        return suggest_questions([p for p in payloads if not hidden.covers(p.get("document_uri"))])
 
     @app.get("/api/kbs/{kb_id}/suggestions")
-    async def suggestions(kb_id: str, context: Ctx) -> list[str]:
-        return await suggest(context, kb_or_404(context, kb_id))
+    async def suggestions(kb_id: str, request: Request, context: Ctx) -> list[str]:
+        return await suggest(context, kb_or_404(context, kb_id), reader_of(request.state.identity))
+
+    # Who may see which folders (owners only)
+
+    @app.get("/api/kbs/{kb_id}/access")
+    async def access(kb_id: str, context: Ctx) -> dict[str, Any]:
+        kb = kb_or_404(context, kb_id)
+        uris = list(context.db.indexed_documents(kb["active_collection"])) if kb["active_collection"] else []
+        rules = context.db.access_rules(kb_id)
+        for rule in rules:
+            rule["documents"] = sum(inside(uri, rule["folder"]) for uri in uris)  # 0 warns of a renamed folder
+        return {"rules": rules, "folders": folder_choices(uris)}
+
+    @app.put("/api/kbs/{kb_id}/access")
+    async def set_access(kb_id: str, body: AccessBody, context: Ctx) -> dict[str, Any]:
+        kb_or_404(context, kb_id)
+        rules = {rule.folder.strip().rstrip("/"): sorted(set(rule.people)) for rule in body.rules}
+        if len(rules) != len(body.rules) or "" in rules:
+            raise HTTPException(422, "name each folder once")
+        known = {user["id"] for user in context.db.list_users()}
+        if any(person not in known for people in rules.values() for person in people):
+            raise HTTPException(422, "someone on the list no longer has an account")
+        context.db.set_access_rules(kb_id, rules)
+        return await access(kb_id, context)
 
     # Documents: how each file was read and chunked, with hand corrections
 
@@ -1166,7 +1201,9 @@ def create_app(
         return {"uri": uri, "title": rows[0].get("title"), "chunks": chunks}
 
     @app.get("/api/kbs/{kb_id}/passages/{passage_id}/page")
-    async def passage_page(kb_id: str, passage_id: uuid.UUID, context: Ctx, page: int | None = None) -> Response:
+    async def passage_page(
+        kb_id: str, passage_id: uuid.UUID, request: Request, context: Ctx, page: int | None = None
+    ) -> Response:
         """The original page a passage comes from, drawn with the passage marked. Only its own pages are served."""
         payload = None
         for owner in [kb_id, *context.db.get_config(kb_or_404(context, kb_id)["id"])[1].retrieval.groups]:
@@ -1176,6 +1213,10 @@ def create_app(
             if payload:
                 break
         if not payload or payload.get("excluded"):
+            raise HTTPException(404, "passage not found")
+        if hidden_from(context.db, kb_or_404(context, owner), reader_of(request.state.identity)).covers(
+            payload.get("document_uri")
+        ):
             raise HTTPException(404, "passage not found")
         first, last = int(payload.get("page_start") or 1), int(payload.get("page_end") or 1)
         number = first if page is None else page
@@ -1267,12 +1308,12 @@ def create_app(
 
     # Chat
 
-    def answer(context: AppContext, kb_id: str, body: ChatBody) -> StreamingResponse:
+    def answer(context: AppContext, kb_id: str, body: ChatBody, reader: Reader) -> StreamingResponse:
         _, config = context.db.get_config(kb_id)
         allowed = {*BUILTIN_FILTER_FIELDS, *config.retrieval.filter_fields}
         if unknown := set(body.filters) - allowed:
             raise HTTPException(422, f"cannot filter on {sorted(unknown)}; allowed: {sorted(allowed)}")
-        request = ChatRequest(body.query, body.session_id, dict(body.filters), dict(body.profile))
+        request = ChatRequest(body.query, body.session_id, dict(body.filters), dict(body.profile), reader=reader)
 
         async def stream() -> AsyncIterator[str]:
             async for event in context.agent.run(kb_id, request):
@@ -1281,8 +1322,8 @@ def create_app(
         return _sse_response(stream())
 
     @app.post("/api/kbs/{kb_id}/chat")
-    async def chat(kb_id: str, body: ChatBody, context: Ctx) -> StreamingResponse:
-        return answer(context, kb_or_404(context, kb_id)["id"], body)
+    async def chat(kb_id: str, body: ChatBody, request: Request, context: Ctx) -> StreamingResponse:
+        return answer(context, kb_or_404(context, kb_id)["id"], body, reader_of(request.state.identity))
 
     @app.post("/api/kbs/{kb_id}/try")
     async def try_out(kb_id: str, body: TryBody, context: Ctx) -> dict[str, Any]:
@@ -1324,7 +1365,7 @@ def create_app(
 
     @app.get("/api/share/{token}/suggestions")
     async def shared_suggestions(token: str, context: Ctx) -> list[str]:
-        return await suggest(context, shared(context, token))
+        return await suggest(context, shared(context, token), STRANGER)
 
     @app.post("/api/share/{token}/chat")
     async def shared_chat(token: str, body: ChatBody, request: Request, context: Ctx) -> StreamingResponse:
@@ -1337,7 +1378,7 @@ def create_app(
         if not await asyncio.to_thread(allow, f"share-day:{kb['id']}", settings.share_questions_per_day, 86400):
             detail = "This chatbot has answered all the questions it can today. Try again tomorrow."
             raise HTTPException(429, detail, headers={"Retry-After": "3600"})
-        return answer(context, kb["id"], body)
+        return answer(context, kb["id"], body, STRANGER)
 
     @app.delete("/api/share/{token}/sessions/{session_id}", status_code=204)
     async def shared_clear_session(token: str, session_id: str, context: Ctx) -> None:
