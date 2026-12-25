@@ -40,6 +40,7 @@
 backend/src/ragkit/
   settings.py     infrastructure settings from RAG_* env vars and .env
   config.py       chatbot config: one model per stage, UI metadata, presets, fingerprints
+  postgres.py     The same state in PostgreSQL, for several machines: storage.py's queries over a connection pool
   storage.py      SQLite: knowledge bases, config versions, jobs, indexed docs, traces, answer cache
   providers.py    Ollama, OpenAI-compatible, Claude (official SDK); FastEmbed embeddings and reranker
   connections.py  model connections added in the app; keys encrypted at rest
@@ -520,7 +521,7 @@ an OpenAI-compatible GPU server), server-mode Qdrant with HNSW for large corpora
 | bge-reranker-base default | MiniLM-L-6 default; bge in `high_accuracy` | Measured 7× faster on CPU with near-identical discrimination (§11) |
 | Laptop/GPU hardware presets | Three quality presets; GPU via compose override | Hardware is infrastructure, not chatbot config |
 | Neighbour merging of adjacent chunks | Not built | Overlap already covers adjacency; merging duplicated overlap text |
-| OpenTelemetry SDK + exporter | OTel-shaped spans in SQLite; exporter not built yet | No extra dependency until someone needs OTLP |
+| OpenTelemetry SDK + exporter | Spans stored with each request; exported when an OTLP address is set (`otel.py`) | The app needs no collector to explain an answer |
 | Generated TypeScript client | Hand-written typed client (`lib/api.ts`) | Most responses are dynamic dicts; generated types would add little |
 | Implicit capture of the user's name | Explicit profile in the UI | Implicit extraction is unreliable and surprising |
 | Person-name redaction (NER) | Not built (validated pattern detectors only) | Needs a model dependency; add Presidio as a detector when required |

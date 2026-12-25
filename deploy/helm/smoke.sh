@@ -10,8 +10,13 @@ if helm template x "$chart" --set ingress.enabled=true >/dev/null 2>&1; then
   echo "an ingress without a key must be refused" >&2
   exit 1
 fi
+if helm template x "$chart" --set persistence.accessMode=ReadWriteMany >/dev/null 2>&1; then
+  echo "several nodes without PostgreSQL must be refused" >&2
+  exit 1
+fi
 helm template x "$chart" --set ingress.enabled=true --set secrets.RAG_API_KEY=k --set qdrant.enabled=false \
-  --set qdrant.url=http://q:6333 --set persistence.sourcesClaim=docs | kubectl apply --dry-run=server -f - >/dev/null
+  --set qdrant.url=http://q:6333 --set persistence.sourcesClaim=docs \
+  --set persistence.accessMode=ReadWriteMany --set secrets.RAG_DATABASE_URL=postgresql://db/a --set worker.replicas=3 | kubectl apply --dry-run=server -f - >/dev/null
 
 trap 'kubectl get pods,pvc -o wide; kubectl describe pods | tail -60; kubectl logs -l app.kubernetes.io/name=archie --all-containers --tail=60 || true' ERR
 helm install archie "$chart" --set image.registry=docker.io/library --set image.tag="$1" --set secrets.RAG_API_KEY="$key" \

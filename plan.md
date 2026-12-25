@@ -181,7 +181,7 @@ follow F4. The order was refined by the ideas review in §11.
 **Done in the scale cycle:** B1 for one machine (conversation memory and rate limits in the database, so several
 API processes serve together: `RAG_API_REPLICAS`; database work, cache lookups and password checks off the event
 loop), B2 (shared per-visitor limits plus a daily ceiling per shared chatbot), B4 (`rag backup` and `rag restore`;
-missing indexes rebuild). Next for B1: Postgres for several machines; B3 load test.
+missing indexes rebuild). PostgreSQL for several machines is done too (`postgres.py`). Next: B3 load test.
 
 **Done in the security cycle:** D1, D2, D3 (images, audio and video, CSV, JSON, email, EPUB, OpenDocument),
 D4 (every reader in published images), C2 (deleting a chatbot erases its enrichment results; the change history
@@ -234,7 +234,7 @@ then B1 and B2, then E.
 | 11 | Python 3.10 reached end of life, and the patched filelock and Pillow no longer support it | Python 3.11+; filelock 4.2.9, Pillow 13 |
 | 12 | No dependency scanning | pip-audit and npm audit in CI, plus header and log-redaction smoke tests of the images |
 
-Still open: Postgres for several machines (B1) and single sign-on. Prompt-injection screening for untrusted
+Still open: single sign-on. Prompt-injection screening for untrusted
 sources (C4) is done: hidden page text is never read, and wording aimed at an AI is flagged, and removed from
 websites.
 

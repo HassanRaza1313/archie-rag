@@ -17,6 +17,8 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - A new version copies the database aside before changing it (`before-upgrade/` in the state folder).
 - Compare Answers: from Activity, ask a past question again on two settings versions or models and read the answers side
   by side, with their time and cost.
+- PostgreSQL for the app's state (`RAG_DATABASE_URL`), so Archie can run on several machines. A backup restores onto
+  either database, which is also how to move between them.
 - A Helm chart for Kubernetes, tested on a real cluster on every change (setup.md §4).
 - Builds: **Try Again** next to the documents that couldn't be read. It reads only those again.
 - Uploaded files can be removed, and a file with the same name can replace the old one instead of being kept beside it.

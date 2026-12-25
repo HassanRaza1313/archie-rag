@@ -187,7 +187,9 @@ def test_uploads_source(client: TestClient, settings: Settings) -> None:
     assert client.post(url, params={"replace": True}, files=newer).json()["saved"][0]["name"] == "notes.md"
     assert client.delete(f"{url}/notes 2.md").status_code == 204
     assert client.delete(f"{url}/notes 2.md").status_code == 404
-    assert client.delete(f"{url}/..%2F..%2Fragkit.db").status_code in (404, 405) and settings.db_path.exists()
+    outside = settings.state_dir / "outside.txt"
+    outside.write_text("not an upload")
+    assert client.delete(f"{url}/..%2F..%2Foutside.txt").status_code in (404, 405) and outside.exists()
     assert {f["name"] for f in client.get(url).json()} == {"escape.md", "notes.md"}
     assert build(client, kb["id"])["status"] == "completed"
     read = client.get(f"/api/kbs/{kb['id']}/documents/chunks", params={"uri": "notes.md"}).json()["chunks"]

@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from ragkit.api import create_app
 from ragkit.settings import Settings
-from ragkit.storage import Database
+from ragkit.storage import open_database
 from tests.conftest import FakeRegistry
 from tests.test_api import COMPOST_Q, build, create_kb, sse_events
 
@@ -51,8 +51,8 @@ def test_shared_chat_is_rate_limited(settings: Settings, registry: FakeRegistry,
         assert blocked.status_code == 429 and blocked.headers["retry-after"] == "60"
 
 
-def test_rate_limits_are_shared_between_processes(tmp_path: Path) -> None:
-    first, second = Database(tmp_path / "state.db"), Database(tmp_path / "state.db")  # two API processes
+def test_rate_limits_are_shared_between_processes(settings: Settings) -> None:
+    first, second = open_database(settings), open_database(settings)  # two API processes
     assert first.rate_allow("a", 2, 60, now=0) and second.rate_allow("a", 2, 60, now=1)
     assert not first.rate_allow("a", 2, 60, now=2) and not second.rate_allow("a", 2, 60, now=2)
     assert second.rate_allow("a", 2, 60, now=60.5)  # the first hit left the window

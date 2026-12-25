@@ -10,7 +10,6 @@ from __future__ import annotations
 import contextlib
 import json
 import shutil
-import sqlite3
 import tarfile
 import tempfile
 import time
@@ -18,23 +17,23 @@ from pathlib import Path
 
 from ragkit import __version__
 from ragkit.settings import Settings
+from ragkit.storage import JobConflictError, open_database
 
 FORMAT = 1
 
 
 def backup(settings: Settings, target: Path) -> Path:
-    """Write a consistent backup while Archie keeps running (SQLite's online backup)."""
-    if not settings.db_path.exists():
+    """Write a consistent backup while Archie keeps running."""
+    if not settings.database_url and not settings.db_path.exists():
         raise FileNotFoundError(f"no Archie database at {settings.db_path}")
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         snapshot = Path(tmp) / "ragkit.db"
-        source, copy = sqlite3.connect(settings.db_path), sqlite3.connect(snapshot)
+        db = open_database(settings)
         try:
-            source.backup(copy)
+            db.save_copy(snapshot)
         finally:
-            source.close()
-            copy.close()
+            db.close()
         manifest = Path(tmp) / "manifest.json"
         manifest.write_text(json.dumps({"format": FORMAT, "version": __version__, "created_at": time.time()}))
         with tarfile.open(target, "w:gz") as archive:
@@ -57,9 +56,18 @@ def restore(settings: Settings, source: Path) -> list[str]:
         if json.loads(manifest.read_text()).get("format") != FORMAT:
             raise ValueError("this backup was made by a different Archie version; restore it with that version")
         settings.state_dir.mkdir(parents=True, exist_ok=True)
-        for suffix in ("-wal", "-shm"):  # the old database's journal must not be replayed onto the restored one
-            Path(f"{settings.db_path}{suffix}").unlink(missing_ok=True)
-        shutil.copyfile(unpacked / "ragkit.db", settings.db_path)
+        if settings.database_url:
+            from ragkit.postgres import PostgresDatabase
+
+            shared = PostgresDatabase(settings.database_url)
+            try:
+                shared.load_copy(unpacked / "ragkit.db")
+            finally:
+                shared.close()
+        else:
+            for suffix in ("-wal", "-shm"):  # the old database's journal must not be replayed onto the restored one
+                Path(f"{settings.db_path}{suffix}").unlink(missing_ok=True)
+            shutil.copyfile(unpacked / "ragkit.db", settings.db_path)
         shutil.rmtree(settings.uploads_dir, ignore_errors=True)
         if (unpacked / "uploads").exists():
             shutil.copytree(unpacked / "uploads", settings.uploads_dir)
@@ -69,9 +77,8 @@ def restore(settings: Settings, source: Path) -> list[str]:
 def _rebuild_missing_indexes(settings: Settings) -> list[str]:
     from ragkit.index import VectorIndex
     from ragkit.jobs import BUILD_STAGES
-    from ragkit.storage import Database, JobConflictError
 
-    db, index = Database(settings.db_path), VectorIndex(settings)
+    db, index = open_database(settings), VectorIndex(settings)
     queued = []
     try:
         for kb in db.list_kbs():

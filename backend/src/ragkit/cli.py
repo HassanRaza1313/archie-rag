@@ -161,10 +161,10 @@ def _worker(settings: Settings) -> int:
     from ragkit.index import VectorIndex
     from ragkit.jobs import Builder, run_worker
     from ragkit.providers import ProviderRegistry
-    from ragkit.storage import Database
+    from ragkit.storage import open_database
 
     async def run() -> None:
-        db = Database(settings.db_path)
+        db = open_database(settings)
         providers = ProviderRegistry(settings, db)
         try:
             await run_worker(Builder(db, VectorIndex(settings), providers, settings))
@@ -180,9 +180,9 @@ async def _kb(settings: Settings, args: argparse.Namespace) -> int:
     from ragkit.index import VectorIndex
     from ragkit.jobs import BUILD_STAGES, Builder
     from ragkit.providers import ProviderRegistry
-    from ragkit.storage import Database
+    from ragkit.storage import open_database
 
-    db = Database(settings.db_path)
+    db = open_database(settings)
     if args.kb_command == "list":
         for row in db.list_kbs():
             print(
@@ -233,9 +233,9 @@ async def _eval(settings: Settings, name: str, golden: Path, version: int | None
     from ragkit.evaluation import GoldenItem, evaluate
     from ragkit.index import VectorIndex
     from ragkit.providers import ProviderRegistry
-    from ragkit.storage import Database
+    from ragkit.storage import open_database
 
-    db = Database(settings.db_path)
+    db = open_database(settings)
     kb = db.get_kb_by_name(name)
     if kb is None:
         print(f"no knowledge base named '{name}'", file=sys.stderr)

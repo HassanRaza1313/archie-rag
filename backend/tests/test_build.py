@@ -9,7 +9,7 @@ from ragkit.config import KnowledgeBaseConfig, deep_merge, preset_config
 from ragkit.index import VectorIndex
 from ragkit.jobs import BUILD_STAGES, Builder
 from ragkit.settings import Settings
-from ragkit.storage import Database
+from ragkit.storage import open_database
 from tests.conftest import FakeRegistry, kb_overrides
 from tests.pdf_factory import PdfPage, write_pdf
 
@@ -18,7 +18,7 @@ class World:
     def __init__(self, settings: Settings, registry: FakeRegistry) -> None:
         self.settings = settings
         self.registry = registry
-        self.db = Database(settings.db_path)
+        self.db = open_database(settings)
         self.index = VectorIndex(settings)
         self.builder = Builder(self.db, self.index, registry, settings, parse_workers=1)  # type: ignore[arg-type]
 
