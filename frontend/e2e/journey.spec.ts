@@ -98,6 +98,41 @@ test("a paid model's price shows what answers cost", async ({ page, request }) =
   await page.screenshot({ path: "test-results/costs.png", fullPage: true });
 });
 
+test("a file that couldn't be read is fixed and tried again", async ({ page, request }) => {
+  const made = await request.post("/api/kbs", {
+    data: { name: "Notices", config: { source: { type: "uploads" } } },
+  });
+  const { id } = await made.json();
+  const upload = (name: string, content: string) =>
+    request.post(`/api/kbs/${id}/uploads`, {
+      multipart: { files: { name, mimeType: "text/plain", buffer: Buffer.from(content) } },
+    });
+  expect((await upload("hall.md", "# Hall\n\nThe hall opens at nine every day.")).ok()).toBe(true);
+  expect((await upload("rates.json", '{"rates": [')).ok()).toBe(true);
+
+  await page.goto(`/kb/${id}/manage/builds`);
+  await page.getByRole("button", { name: "Build Now" }).click();
+  await expect(page.getByRole("heading", { name: "Ready, with some documents skipped" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("rates.json")).toBeVisible();
+
+  await page.goto(`/kb/${id}/manage/settings`);
+  const fixed = { name: "rates.json", mimeType: "application/json", buffer: Buffer.from('{"evening": "forty euros"}') };
+  await page.locator('input[type="file"]').setInputFiles(fixed);
+  const clash = page.getByRole("dialog", { name: /already here/ });
+  await clash.getByRole("button", { name: "Replace" }).click();
+  await expect(clash).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(2);
+
+  await page.goto(`/kb/${id}/manage/builds`);
+  await page.getByRole("button", { name: "Try Again" }).click();
+  await expect(page.getByRole("heading", { name: "Ready to answer" })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Archie read 2 documents/)).toBeVisible();
+  await expect(page.getByText("Documents that couldn't be read")).toHaveCount(0);
+  expect((await request.delete(`/api/kbs/${id}`)).ok()).toBe(true);
+});
+
 test("a question the documents can't answer is declined, not guessed", async ({ page }) => {
   await page.goto(chatbot);
   await ask(page, "Who won the 1998 football world cup?");

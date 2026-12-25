@@ -1,0 +1,68 @@
+# Archie on Kubernetes. Every value can be overridden: helm install archie deploy/helm/archie -f my-values.yaml
+
+image:
+  registry: ghcr.io/hassanraza1313
+  tag: ""  # default: the chart's appVersion
+  pullPolicy: IfNotPresent
+  pullSecrets: []  # e.g. [{ name: my-registry }]
+
+# Secrets. Give them here, or name a Secret of yours that holds the same keys (RAG_API_KEY, RAG_SECRET_KEY, ...).
+existingSecret: ""
+secrets:
+  # Opens the app as its owner until people have accounts. Required with an ingress.
+  RAG_API_KEY: ""
+  # Encrypts stored provider keys (a Fernet key). Empty: generated into the state volume.
+  RAG_SECRET_KEY: ""
+  RAG_OPENAI_API_KEY: ""
+  RAG_QDRANT_API_KEY: ""  # only for a Qdrant of your own
+
+# Anything else from .env.example, passed to the API and the worker.
+env:
+  RAG_OLLAMA_URL: http://ollama:11434
+  RAG_OPENAI_BASE_URL: https://api.openai.com/v1
+  RAG_RERANK_PROVIDER: fastembed
+  RAG_LOG_FORMAT: json
+
+api:
+  # Copies share the database file, so they run on one node, next to the worker.
+  replicas: 1
+  resources:
+    requests: { cpu: 250m, memory: 1Gi }
+    limits: { memory: 4Gi }
+
+worker:
+  resources:
+    requests: { cpu: 500m, memory: 1Gi }
+    limits: { memory: 6Gi }  # a hostile or huge file fails on its own instead of exhausting the node
+
+ui:
+  replicas: 1
+  resources:
+    requests: { cpu: 25m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+qdrant:
+  enabled: true
+  url: ""  # with enabled: false, the address of your own Qdrant
+  image: qdrant/qdrant:v1.20.0
+  resources:
+    requests: { cpu: 250m, memory: 512Mi }
+    limits: { memory: 4Gi }
+  storage: 20Gi
+
+persistence:
+  storageClass: ""  # default: the cluster's own
+  state: 10Gi  # chatbots, people, history, uploads
+  models: 10Gi  # downloaded search, reranking and reading models
+  # Folders chatbots may read: name an existing claim to mount it read-only. Uploads and connectors need none.
+  sourcesClaim: ""
+
+ingress:
+  enabled: false
+  className: ""
+  host: archie.example.com
+  annotations: {}
+  tls: []  # e.g. [{ secretName: archie-tls, hosts: [archie.example.com] }]
+
+nodeSelector: {}
+tolerations: []

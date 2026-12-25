@@ -69,6 +69,10 @@ style → **Create**. Archie builds it and opens Ask. To skip building the image
 `./scripts/rag.sh up --release`, or the all-in-one container in [setup.md](setup.md). Requirements, every command, containers and troubleshooting:
 [setup.md](setup.md).
 
+## Security
+
+Report vulnerabilities privately: see [SECURITY.md](SECURITY.md).
+
 ## Documentation
 
 | Document | Contents |

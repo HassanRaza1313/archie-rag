@@ -55,36 +55,84 @@ export function sourceFieldShown(key: string, sourceType: string): boolean {
   return SOURCE_FIELDS_FOR[key]?.includes(sourceType) ?? true;
 }
 
-function UploadPanel({ kbId }: { kbId: string }) {
+function UploadPanel({ kbId, types }: { kbId: string; types: string[] }) {
   const queryClient = useQueryClient();
+  const [clash, setClash] = useState<File[]>([]); // chosen files, at least one of which has a name already in use
   const uploads = useQuery({ queryKey: ["uploads", kbId], queryFn: () => api.uploads(kbId) });
   const upload = useMutation({
-    mutationFn: (files: File[]) => api.upload(kbId, files),
+    mutationFn: ({ files, replace }: { files: File[]; replace: boolean }) => api.upload(kbId, files, replace),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["uploads", kbId] }),
+    onSettled: () => setClash([]),
+  });
+  const remove = useMutation({
+    mutationFn: (name: string) => api.removeUpload(kbId, name),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["uploads", kbId] }),
   });
+  const taken = new Set(uploads.data?.map((file) => file.name));
+  const names = clash.filter((file) => taken.has(file.name)).map((file) => file.name);
+  const choose = (files: File[]) =>
+    files.some((file) => taken.has(file.name)) ? setClash(files) : upload.mutate({ files, replace: false });
   return (
     <div className="border-t border-rule py-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="font-semibold">Uploaded files</div>
-          <div className="text-sm text-slate">Rebuild after adding files so answers include them.</div>
+          <div className="text-sm text-slate">Build again after changing files, so answers follow.</div>
         </div>
         <label className="press inline-flex h-8 cursor-default items-center gap-2 rounded-[var(--radius-control)] shadow-[0_0_0_0.5px_var(--color-rule-strong)] bg-panel px-4 text-sm font-semibold hover:border-ink">
           <Upload className="size-4" aria-hidden /> Add files
           <input
             type="file"
             multiple
-            accept=".pdf,.md,.txt"
+            accept={types.join(",")}
             className="sr-only"
-            onChange={(event) => event.target.files && upload.mutate(Array.from(event.target.files))}
+            onChange={(event) => {
+              if (event.target.files?.length) choose(Array.from(event.target.files));
+              event.target.value = ""; // choosing the same file again must count as a change
+            }}
           />
         </label>
       </div>
-      <ErrorNote error={upload.error} />
+      <ErrorNote error={upload.error ?? remove.error} />
+      <Dialog
+        open={clash.length > 0}
+        onClose={() => setClash([])}
+        title={names.length === 1 ? `“${names[0]}” is already here` : `${names.length} of these files are already here`}
+        footer={
+          <>
+            <Button onClick={() => setClash([])}>Cancel</Button>
+            <Button onClick={() => upload.mutate({ files: clash, replace: false })} disabled={upload.isPending}>
+              Keep Both
+            </Button>
+            <Button
+              variant="primary"
+              busy={upload.isPending}
+              onClick={() => upload.mutate({ files: clash, replace: true })}
+            >
+              Replace
+            </Button>
+          </>
+        }
+      >
+        <p className="text-base text-slate">
+          Replace if this is a newer version. Two versions of one document can give contradicting answers.
+        </p>
+      </Dialog>
       <ul className="mt-4 grid gap-2 sm:grid-cols-2">
         {uploads.data?.map((file) => (
           <SourceCard as="li" key={file.name} title={file.name}>
-            {(file.bytes / 1024).toFixed(1)} KB
+            <span className="flex items-center justify-between gap-2">
+              {(file.bytes / 1024).toFixed(1)} KB
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={`Remove ${file.name}`}
+                disabled={remove.isPending}
+                onClick={() => remove.mutate(file.name)}
+              >
+                Remove
+              </Button>
+            </span>
           </SourceCard>
         ))}
       </ul>
@@ -434,7 +482,9 @@ export function SetupPage() {
               )}
             </div>
           )}
-          {stage.key === "source" && getField(draft, "source", "type") === "uploads" && <UploadPanel kbId={kbId} />}
+          {stage.key === "source" && getField(draft, "source", "type") === "uploads" && (
+            <UploadPanel kbId={kbId} types={getField(draft, "source", "file_types") as string[]} />
+          )}
         </section>
       </div>
       <div className="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-rule bg-panel/85 px-5 py-2.5 backdrop-blur-xl md:px-8">

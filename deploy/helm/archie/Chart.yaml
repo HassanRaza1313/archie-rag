@@ -1,0 +1,9 @@
+apiVersion: v2
+name: archie
+description: Chatbots that answer from your own documents, with sources.
+type: application
+version: 0.2.0
+appVersion: "0.2.0"
+home: https://github.com/HassanRaza1313/archie-rag
+sources:
+  - https://github.com/HassanRaza1313/archie-rag

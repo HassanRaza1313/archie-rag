@@ -151,3 +151,16 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:8080/invite/secret-token
           ! docker logs ui 2>&1 | grep -q secret-token
           docker logs ui 2>&1 | grep -q "/share/\[token\]"
+      - name: The API image has no critical vulnerability with a fix
+        # Pinned to a commit: a scanner runs with access to the build, so a moved tag must not change it.
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ragkit-api:ci
+          only-fixed: true
+          severity-cutoff: critical
+          output-format: table
+      - name: Install on Kubernetes, build a chatbot and search it
+        run: |
+          kind create cluster --wait 120s
+          kind load docker-image ragkit-api:ci ragkit-ui:ci
+          deploy/helm/smoke.sh ci

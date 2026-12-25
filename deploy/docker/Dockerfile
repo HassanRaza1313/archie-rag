@@ -5,7 +5,7 @@
 #   aio  - all-in-one: API + worker + UI + embedded Qdrant in a single container
 # Build from the repository root:  docker build -f deploy/docker/Dockerfile --target api .
 
-ARG PYTHON_IMAGE=python:3.12.15-slim
+ARG PYTHON_IMAGE=python:3.12.16-slim
 ARG NODE_IMAGE=node:22.23.4-alpine
 ARG NGINX_IMAGE=nginxinc/nginx-unprivileged:1.31.7-alpine
 

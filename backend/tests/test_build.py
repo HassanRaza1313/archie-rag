@@ -11,6 +11,7 @@ from ragkit.jobs import BUILD_STAGES, Builder
 from ragkit.settings import Settings
 from ragkit.storage import Database
 from tests.conftest import FakeRegistry, kb_overrides
+from tests.pdf_factory import PdfPage, write_pdf
 
 
 class World:
@@ -93,6 +94,19 @@ async def test_corrupt_file_is_reported_not_fatal(world: World, corpus: Path) ->
     assert job["status"] == "completed_with_errors"
     assert [f["document"] for f in job["failures"]] == ["broken.pdf"]
     assert job["summary"]["failed_documents"] == 1
+
+
+async def test_building_again_reads_only_the_files_that_failed(world: World, corpus: Path) -> None:
+    (corpus / "broken.pdf").write_bytes(b"%PDF-1.4 garbage")
+    kb_id = world.create(corpus)
+    await world.build(kb_id)
+    write_pdf(corpus / "broken.pdf", [PdfPage().text(72, 700, 11, "The spare key hangs behind the blue door.")])
+    job = await world.build(kb_id)
+    assert job["status"] == "completed" and not job["failures"]
+    discover = next(s for s in job["stages"] if s["stage"] == "discover")
+    assert discover["items_out"] == 1 and discover["items_skipped"] == 3
+    texts = [p["text"] for p in world.index.sample_payloads(job["summary"]["collection"], 500)]
+    assert any("blue door" in text for text in texts)
 
 
 async def test_empty_source_fails_with_reason(world: World, tmp_path: Path) -> None:

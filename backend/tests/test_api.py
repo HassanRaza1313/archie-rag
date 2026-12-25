@@ -62,6 +62,11 @@ def chat(client: TestClient, kb_id: str, query: str, **body: Any) -> list[dict[s
 def test_system_endpoints(client: TestClient) -> None:
     assert client.get("/api/system/health").json()["status"] == "ok"
     assert client.get("/api/system/ready").json() == {"ready": True, "qdrant": True, "ollama": True}
+    index = client.app.state.context.index  # type: ignore[attr-defined]
+    index.ping = lambda: False
+    down = client.get("/api/system/ready")
+    assert down.status_code == 503 and down.json()["ready"] is False  # a load balancer sends no one here
+    del index.ping
     capabilities = client.get("/api/system/capabilities").json()
     assert capabilities["qdrant"]["mode"] == "embedded" and capabilities["qdrant"]["hnsw"] is False
     schema = client.get("/api/schema").json()
@@ -176,6 +181,19 @@ def test_uploads_source(client: TestClient, settings: Settings) -> None:
     again = client.post(f"/api/kbs/{kb['id']}/uploads", files=[("files", ("notes.md", b"# v2", "text/markdown"))])
     assert again.json()["saved"][0]["name"] == "notes 2.md"  # a second file never replaces the first
     assert build(client, kb["id"])["status"] == "completed"
+
+    url = f"/api/kbs/{kb['id']}/uploads"
+    newer = [("files", ("notes.md", b"# Notes\n\nWorms like coffee grounds.", "text/markdown"))]
+    assert client.post(url, params={"replace": True}, files=newer).json()["saved"][0]["name"] == "notes.md"
+    assert client.delete(f"{url}/notes 2.md").status_code == 204
+    assert client.delete(f"{url}/notes 2.md").status_code == 404
+    assert client.delete(f"{url}/..%2F..%2Fragkit.db").status_code in (404, 405) and settings.db_path.exists()
+    assert {f["name"] for f in client.get(url).json()} == {"escape.md", "notes.md"}
+    assert build(client, kb["id"])["status"] == "completed"
+    read = client.get(f"/api/kbs/{kb['id']}/documents/chunks", params={"uri": "notes.md"}).json()["chunks"]
+    assert ["Worms" in chunk["text"] for chunk in read] == [True]
+    assert {d["uri"] for d in client.get(f"/api/kbs/{kb['id']}/documents").json()} == {"escape.md", "notes.md"}
+
     assert client.delete(f"/api/kbs/{kb['id']}").status_code == 204
     assert not (settings.uploads_dir / kb["id"]).exists()  # deleting a chatbot deletes its files
 
