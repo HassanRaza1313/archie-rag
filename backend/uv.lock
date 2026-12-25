@@ -3705,6 +3705,7 @@ connectors = [
 dev = [
     { name = "mypy" },
     { name = "openai" },
+    { name = "openpyxl" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "pytest-cov" },
@@ -3739,6 +3740,7 @@ requires-dist = [
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.11" },
     { name = "openai", marker = "extra == 'dev'", specifier = ">=1.50" },
     { name = "openpyxl", marker = "extra == 'bench'", specifier = ">=3.1" },
+    { name = "openpyxl", marker = "extra == 'dev'", specifier = ">=3.1" },
     { name = "pdfplumber", specifier = ">=0.11" },
     { name = "pillow", marker = "extra == 'bench'", specifier = ">=10.1" },
     { name = "prometheus-client", specifier = ">=0.20" },

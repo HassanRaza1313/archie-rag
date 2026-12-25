@@ -15,6 +15,8 @@ retrieved and decided. (The Python package and CLI are called `ragkit`.)
 - **Bounded agent.** Condenses follow-ups, retries weak retrievals with a rewritten or broader search, abstains with
   the closest passages instead of guessing, and checks each sentence of an answer against the passage it cites
   with a small local model, marking any the sources don't back.
+- **Exact figures.** Totals, counts and rankings are calculated from spreadsheets and record fields with a read-only
+  query, not read off the text. The answer cites the result and shows the query.
 - **Evidence you can see.** A source opens on its original page with the passage highlighted (PDFs and images), and
   shows when the document was last changed. Old sources are marked; where sources disagree, the newer one wins.
 - **Your documents where they already live.** A folder, uploads, a website, or a connected service: Confluence,

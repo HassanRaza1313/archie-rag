@@ -202,6 +202,13 @@ claude mcp add --transport http archie http://localhost:8080/mcp --header "Autho
 A key limited to one chatbot sees only that one. In Open WebUI, choose another model for titles and tags (Admin
 Settings › Interface), or those requests are answered from your documents too.
 
+### Figures from spreadsheets
+
+Every sheet of an .xlsx, .csv or .tsv file is also kept as a table (in `tables/` under the state folder, rebuilt with the
+index), and so are the fields that connectors bring. What helps: one table per sheet, headings in one row, one unit per
+column. Left out: hidden sheets, a sheet's own total rows, sheets over 200,000 rows, and sheets with corrected or
+excluded passages. A column counts as numbers only if every filled cell is one. Questions with filters use search only.
+
 ### Source dates
 
 A source's date is, in order: what its service says (Confluence, Jira, SharePoint, Drive), the date inside the file

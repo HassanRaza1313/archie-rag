@@ -201,6 +201,10 @@ NOTES: dict[str, dict[str, str]] = {
         "up": "Abstains unless search is confident: fewer wrong answers, more 'I don't know'.",
         "down": "Answers more often, including from weaker matches.",
     },
+    "agent.calculate": {
+        "true": "Totals and counts are exact. Adds one short model call per question, only when there are tables.",
+        "false": "One model call less per question. Numbers come only from the passages found, so totals can be wrong.",
+    },
     "agent.verification": {
         "claims": "Each sentence is checked against the passage it cites, on this machine: unsupported sentences are "
         "marked. Downloads a 90 MB model once and adds a fraction of a second.",

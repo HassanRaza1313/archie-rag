@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from ragkit import claims
+from ragkit import claims, tables
 from ragkit.cache import AnswerCache, scope_key
 from ragkit.config import KnowledgeBaseConfig
 from ragkit.index import VectorIndex
@@ -143,6 +143,11 @@ def support_of(checked: list[claims.Claim]) -> float | None:
     return round(sum(c.support >= claims.SUPPORTED for c in checked) / len(checked), 3) if checked else None
 
 
+def redacts_prompt(config: KnowledgeBaseConfig, llm: ModelProvider) -> bool:
+    mode = config.privacy.redact_prompt
+    return mode == "always" or (mode == "auto" and llm.is_remote)
+
+
 def old_before(config: KnowledgeBaseConfig) -> str:
     """The date before which a source counts as old; empty when the chatbot marks none."""
     months = config.context.old_after_months
@@ -160,6 +165,7 @@ def source_label(index: int, candidate: Candidate, old: str = "") -> dict[str, A
         "file_type": payload.get("file_type"),
         "date": date,
         "old": bool(date and date < old),
+        "calculated": bool(payload.get("calculated")),
         "document_uri": payload.get("document_uri"),
         "section": payload.get("section") or None,
         "page_start": payload.get("page_start"),
@@ -434,6 +440,11 @@ class Agent:
         elif len(targets) > 1:
             trace.decide(f"searched all {len(targets)} groups")
 
+        # Runs beside the search, so an exact figure adds little waiting. Filters pick passages; tables ignore them.
+        calculation = None
+        if config.agent.calculate and not request.filters and any(self.index.tables.has(t.collection) for t in routed):
+            calculation = asyncio.create_task(self._calculate(llm, config, question, routed, trace))
+
         reranker = await self._reranker(config, trace)
         candidates, filters = config.retrieval.candidates, request.filters or None
         retry_strategies = [s for s in config.agent.strategies if s != "decompose"]
@@ -466,6 +477,11 @@ class Agent:
             else:  # broaden: more candidates, no filters, every group
                 candidates, filters, routed = candidates * 2, None, targets
 
+        if calculation:
+            yield {"type": "status", "stage": "calculate"}
+            if calculated := await calculation:
+                result.selected.insert(0, calculated)
+                result.confidence = 1.0
         trace.funnel, trace.confidence, trace.retries = result.funnel, result.confidence, attempt
         trace.candidates = [c.summary(rank) for rank, c in enumerate(result.ranked[:10], start=1)]
 
@@ -491,9 +507,7 @@ class Agent:
 
         sources = [source_label(i, c, old_before(config)) for i, c in enumerate(result.selected, start=1)]
         yield {"type": "sources", "sources": sources}
-        redact_prompt = config.privacy.redact_prompt == "always" or (
-            config.privacy.redact_prompt == "auto" and llm.is_remote
-        )
+        redact_prompt = redacts_prompt(config, llm)
         if redact_prompt:
             trace.decide("sources redacted for a remote model")
         prompt = config.generation.prompt_template.format(
@@ -641,6 +655,59 @@ class Agent:
         ranked = best_of([r.ranked for r in results])  # the closest passages, shown when Archie abstains
         return RetrievalResult(selected, ranked, funnel, confidence(r.confidence for r in results))
 
+    async def _calculate(
+        self, llm: ModelProvider, config: KnowledgeBaseConfig, question: str, targets: list[Target], trace: Trace
+    ) -> Candidate | None:
+        """Work the answer out from the tables, when the question needs it. A failure leaves the search to answer."""
+        workspace = None
+        try:
+            with trace.span("calculate") as attributes:
+                hidden = set().union(*(self.db.edited_documents(t.kb_id) for t in targets))
+                files = [
+                    (t.name if len(targets) > 1 else "", self.index.tables.path(t.collection))
+                    for t in targets
+                    if self.index.tables.has(t.collection)
+                ]
+                workspace = await asyncio.to_thread(tables.Workspace, files, hidden)
+                if not workspace.views:
+                    return None
+                described = await asyncio.to_thread(workspace.describe, question)
+                if redacts_prompt(config, llm):
+                    described = Redactor(config.privacy.detectors).redact(described)
+                prompt = tables.QUERY_PROMPT.format(tables=described, question=question)
+                query = tables.query_of(await self._complete(llm, config, prompt, max_tokens=500))
+                if query is None:
+                    trace.decide("tables: the question needs no calculation")
+                    return None
+                try:
+                    result = await asyncio.to_thread(workspace.run, query)
+                except tables.QueryError as exc:
+                    fix = tables.FIX_PROMPT.format(prompt=prompt, query=query, error=exc)
+                    query = tables.query_of(await self._complete(llm, config, fix, max_tokens=500))
+                    if query is None:
+                        trace.decide(f"tables: gave up on a query that failed ({exc})")
+                        return None
+                    result = await asyncio.to_thread(workspace.run, query)
+                attributes["query"] = result.query
+                if not result.sources or all(value is None for row in result.rows for value in row):
+                    trace.decide("tables: the query found nothing")
+                    return None
+        except Exception as exc:
+            logger.warning("calculation failed: %s", exc)
+            trace.decide(f"tables: could not calculate ({type(exc).__name__}: {str(exc)[:200]})")
+            return None
+        finally:
+            if workspace:
+                await asyncio.to_thread(workspace.close)
+        trace.decide(f"calculated from {', '.join(s['file_name'] for s in result.sources)}")
+        first = result.sources[0]
+        payload = {**first, "calculated": True}
+        if len(result.sources) > 1:
+            names = dict.fromkeys(source["file_name"] for source in result.sources)
+            payload = {"file_name": ", ".join(names), "group": first["group"], "calculated": True}
+        text = tables.as_text(question, result)
+        return Candidate(id="calculated", text=text, payload=payload | {"text": text}, relevance=1.0)
+
     async def _check_claims(
         self, answer: str, passages: list[Candidate], trace: Trace
     ) -> tuple[list[claims.Claim], str, str]:
@@ -657,6 +724,11 @@ class Agent:
             trace.decide(f"claim check unavailable, checked citations instead ({type(exc).__name__})")
             logger.warning("claim check unavailable: %s", exc)
             return [], *verify_citations(answer, len(passages))
+        for claim in checked:  # figures from a calculation are compared, not judged by the language model
+            cited = [passages[label - 1] for label in claim.labels]
+            if any(p.payload.get("calculated") for p in cited):
+                matches = tables.numbers_match(claims.hypothesis(claim.text), "\n".join(p.text for p in cited))
+                claim.support = claim.support if matches is None else float(matches)
         verdict, reason = claims.verdict(checked)
         trace.decide(f"claim check: {reason}")
         return checked, verdict, reason
@@ -684,9 +756,11 @@ class Agent:
             thinking=generation.thinking,
         )
 
-    async def _complete(self, llm: ModelProvider, config: KnowledgeBaseConfig, prompt: str) -> str:
+    async def _complete(
+        self, llm: ModelProvider, config: KnowledgeBaseConfig, prompt: str, max_tokens: int = 200
+    ) -> str:
         """A short, deterministic helper call (condense, rewrite, decompose, judge)."""
-        options = self._chat_options(config, max_tokens=200, temperature=0.0)
+        options = self._chat_options(config, max_tokens=max_tokens, temperature=0.0)
         options.thinking = False
         messages = [{"role": "user", "content": prompt}]
         return "".join([token async for token in llm.chat(messages, options)]).strip().strip('"')

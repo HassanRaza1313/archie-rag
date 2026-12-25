@@ -17,6 +17,7 @@ from qdrant_client import QdrantClient, models
 
 from ragkit.config import IndexConfig
 from ragkit.settings import Settings
+from ragkit.tables import TableStore
 
 DENSE = "dense"
 SPARSE = "bm25"
@@ -43,6 +44,7 @@ def collection_name(kb_id: str, index_hash: str) -> str:
 class VectorIndex:
     def __init__(self, settings: Settings) -> None:
         self.mode = settings.qdrant_mode
+        self.tables = TableStore(settings.state_dir / "tables")  # kept and dropped with the vectors
         if self.mode == "server":
             self.client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key, timeout=60)
         else:
@@ -112,11 +114,13 @@ class VectorIndex:
     def drop(self, name: str) -> None:
         if self.exists(name):
             self._call("delete_collection", name)
+        self.tables.drop(name)
 
     def drop_prefix(self, prefix: str) -> list[str]:
         names = [c.name for c in self._call("get_collections").collections if c.name.startswith(prefix)]
         for name in names:
             self._call("delete_collection", name)
+        self.tables.drop_prefix(prefix)
         return names
 
     def count(self, name: str) -> int:
@@ -141,6 +145,7 @@ class VectorIndex:
         )
 
     def delete_documents(self, name: str, uris: Sequence[str]) -> None:
+        self.tables.forget(name, list(uris))
         if uris:
             self._call(
                 "delete",

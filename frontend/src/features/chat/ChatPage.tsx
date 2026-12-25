@@ -465,8 +465,9 @@ function QuickLook({
             </div>
             <Badge tone="accent">
               {source.label}
-              {!source.closest && ` · ${Math.round(source.relevance * 100)}% match`}
+              {!source.closest && !source.calculated && ` · ${Math.round(source.relevance * 100)}% match`}
             </Badge>
+            {source.calculated && <Badge>Calculated</Badge>}
           </div>
           {paged && (
             <div className="flex justify-center border-b border-rule py-2">

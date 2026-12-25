@@ -66,7 +66,7 @@ _QUESTION_OR_CLAUSE = re.compile(r"\?\s*$|^\s*(\d+(\.\d+)*|[A-Z]|[IVX]+)[.)]\s")
 
 def choose_template(document: ParsedDocument) -> tuple[str, Template]:
     """The template ``auto`` uses for a document, from its file type and the shape of its headings."""
-    if document.file_type in (".xlsx", ".csv"):
+    if document.file_type in (".xlsx", ".csv", ".tsv"):
         return "rows", TEMPLATES["rows"]
     if document.file_type == ".pptx":
         return "slides", TEMPLATES["slides"]
