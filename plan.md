@@ -1,6 +1,6 @@
 # Plan — Configurable Agentic RAG Framework
 
-> Status: **0.1.0 released December 2026** (see [CHANGELOG.md](CHANGELOG.md)); M9 partly done (§9); next: H1 and E1 (§11). Companion docs: [architecture.md](architecture.md)
+> Status: **0.1.0 released December 2026** (see [CHANGELOG.md](CHANGELOG.md)); M9 partly done (§9); next in §11's order. Companion docs: [architecture.md](architecture.md)
 > (as built, including every deviation from this plan) and [setup.md](setup.md) (how to run it).
 > Working name for the package is `ragkit`; rename freely.
 
@@ -124,8 +124,8 @@ Stretch (after M9): DOCX/HTML parsers, more data sources (S3, Confluence, ShareP
 - **Contract**: providers and vector stores against fakes and against real Qdrant embedded mode in CI.
 - **Scenario**: agent end-to-end with a fake LLM — follow-up, zero results, low confidence → retry → abstain, verify-fail.
 - **API**: FastAPI TestClient incl. SSE.
-- **Frontend**: Vitest for logic and components; the full browser flow was verified manually (a Playwright
-  suite is still open, §9).
+- **Frontend**: Vitest for logic and components; Playwright journeys (`frontend/e2e`) run the whole app
+  in a browser against stand-in models.
 - **Eval**: labelled Q/A set over the sample corpus (`data/eval/sample-golden.jsonl`); reported per config version.
 
 ## 8. Open items
@@ -147,7 +147,7 @@ Stretch (after M9): DOCX/HTML parsers, more data sources (S3, Confluence, ShareP
 | M6 API | Done | REST + SSE, API key, limits, filter allowlist, upload checks |
 | M7 Frontend | Done | Five screens, responsive, light/dark; verified in a browser end to end |
 | M8 Containers & scripts | Built, not run here | No Docker on the build machine; CI builds and smoke-tests the images |
-| M9 Docs & hardening | Partly | Docs done; still open: Playwright e2e, a load test, a real-Ollama end-to-end run, OTLP exporter |
+| M9 Docs & hardening | Partly | Docs and browser journey tests done; still open: a load test, a real-Ollama end-to-end run, OTLP exporter |
 
 Built since these milestones, and part of 0.1.0: phase A, the security and scale cycles (§10), and F1 to F4, G1 to
 G3 and H2 (§11). Tests, lint, format and type checks run in CI on every push.
@@ -212,7 +212,7 @@ server-side sessions, an audit log). Next for A2: single sign-on (OpenID Connect
 | | D2 Audio and video through local transcription (faster-whisper), timestamps cited like pages | Meetings, calls, lectures |
 | | D3 CSV, JSON, email (.eml, .msg), EPUB, RTF, OpenDocument | Everyday formats |
 | | D4 Release image ships the layout reader, so Office files are never skipped | The welcome screen promises them |
-| E Parity with RAGFlow | E1 MCP server; E2 connectors with incremental sync (S3, Drive, SharePoint, sitemap, Confluence, Notion); E3 auto metadata and filters; E4 document summaries and page index; E5 graph and tree (deferred); E6 multilingual | See the RAGFlow comparison |
+| E Parity with RAGFlow | E1 MCP server (done); E2 connectors with incremental sync (S3, Drive, SharePoint, sitemap, Confluence, Notion); E3 auto metadata and filters; E4 document summaries and page index; E5 graph and tree (deferred); E6 multilingual | See the RAGFlow comparison |
 
 Order: A1, A3, A4 with C1 and C2 first (they make Archie something a client can run and hand out), then D1 and D2,
 then B1 and B2, then E.
@@ -256,7 +256,7 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 | G4 Show in document | A citation opens the original page with the passage highlighted (positions from the PDF text layer or the layout reader) | The most trusted way to show evidence |
 | G5 Source dates | Citations show each document's date; old ones are marked; a newer conflicting source is preferred and noted | Stale policies are a common wrong answer |
 | G6 Replay | Re-ask a past question on another settings version or model and compare side by side | Pairs with changing components on the go |
-| H1 OpenAI-compatible endpoint | `/v1/chat/completions` per chatbot with a scoped key, so Open WebUI, Slack bots and other tools can use a chatbot | Big reach for little code; alongside the MCP server (E1) |
+| H1 OpenAI-compatible endpoint (done) | `/v1/chat/completions` per chatbot with a scoped key, so Open WebUI, Slack bots and other tools can use a chatbot | Big reach for little code; alongside the MCP server (E1) |
 | H2 Scoped keys (done) | Keys limited to one chatbot and to asking or managing (C1 made concrete) | Needed by H1 and E1 |
 | H3 Cost per answer | Price per model for paid providers; cost shown in the trace and per chatbot on Health | Paid models are now one click away |
 | H4 OpenTelemetry export | Optional OTLP export of request traces to Langfuse, Phoenix, Grafana or Datadog | Fits existing observability stacks |
@@ -282,4 +282,4 @@ evaluation per config version, backups, and keys and settings exported as YAML.
 - Answer-style templates (comparison, table extractor): the presets and chunking templates cover them.
 
 **Order:** F3 groups and router (done); G1, G2 and G3 (done; they measure quality before connectors bring volume); F4 connectors
-with C4 and H2 (done); H1 and E1; G4, G5; F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.
+with C4 and H2 (done); H1 and E1 (done); G4, G5; F5 with spreadsheet tables; H3 to H8 as they fit; then G6, B1 Postgres, SSO, F6.

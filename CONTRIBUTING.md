@@ -27,7 +27,12 @@ uv run --frozen pytest
 cd frontend
 npm ci
 npm run lint && npm run typecheck && npm test && npm run build
+npx playwright install chromium   # once
+npm run e2e                       # whole user journeys in a browser, against stand-in models
 ```
+
+To try the app without a model server, run `python -m tests.demo_server` in `backend/` and open
+http://127.0.0.1:8770.
 
 CI also scans dependencies for known vulnerabilities. To clear one in Python, run
 `uv lock --upgrade-package <name>` in `backend/`.

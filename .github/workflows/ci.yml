@@ -53,6 +53,34 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  journeys:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.5"
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.12"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: uv sync --frozen --extra dev --extra connectors
+        working-directory: backend
+      - name: Whole user journeys in a real browser
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: frontend/test-results
+
   security:
     runs-on: ubuntu-latest
     steps:
@@ -94,7 +122,7 @@ jobs:
 
   images:
     runs-on: ubuntu-latest
-    needs: [backend, frontend]
+    needs: [backend, frontend, journeys]
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
@@ -110,6 +138,7 @@ jobs:
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/api/system/health && break; sleep 2; done
           curl -fsS http://127.0.0.1:8000/ | grep -q '<div id="root">'
           curl -fsS http://127.0.0.1:8000/api/schema | grep -q ChunkingConfig
+          curl -fsS http://127.0.0.1:8000/v1/models | grep -q '"object":"list"'
           curl -fsSI http://127.0.0.1:8000/ | grep -qi "frame-ancestors 'none'"
           curl -fsSI http://127.0.0.1:8000/share/x | grep -qi "frame-ancestors \*"
           docker logs ragkit

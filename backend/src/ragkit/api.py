@@ -61,6 +61,7 @@ from ragkit.connectors import ACCOUNT_KINDS, CONNECTORS, Account, ConnectorError
 from ragkit.enrichment import Enrichment
 from ragkit.evaluation import GoldenItem, draft, evaluate, rerun
 from ragkit.formats import IMAGE_TYPES, MEDIA_TYPES
+from ragkit.gateway import add_gateway
 from ragkit.index import BUILTIN_FILTER_FIELDS, VectorIndex
 from ragkit.jobs import BUILD_STAGES, Builder, is_terminal, run_worker
 from ragkit.layout import layout_available
@@ -90,7 +91,10 @@ SESSION_COOKIE = "archie_session"
 # Checked when an email is unknown, so a wrong email takes as long as a wrong password.
 _DUMMY_HASH = hash_password("not-a-real-password")
 # Asking questions is not an administrative change, so it stays out of the audit log.
-_NOT_AUDITED = re.compile(r"POST /api/kbs/[^/]+/(chat|eval|configs/validate)|DELETE /api/kbs/[^/]+/sessions/[^/]+")
+_NOT_AUDITED = re.compile(
+    r"POST /api/kbs/[^/]+/(chat|eval|configs/validate)|DELETE /api/kbs/[^/]+/sessions/[^/]+"
+    r"|POST /v1/chat/completions|[A-Z]+ /mcp"
+)
 LOCAL_EMBEDDING = ("fastembed", "BAAI/bge-small-en-v1.5")  # runs inside Archie: no model server needed
 
 
@@ -236,7 +240,8 @@ def create_app(
             context.worker_task = asyncio.create_task(run_worker(context.builder, stop=context.worker_stop))
         app.state.context = context
         try:
-            yield
+            async with mcp.session_manager.run():
+                yield
         finally:
             context.worker_stop.set()
             if context.worker_task:
@@ -269,7 +274,7 @@ def create_app(
         path, method = request.url.path, request.method
         context: AppContext | None = getattr(request.app.state, "context", None)
         guarded = (
-            (path.startswith("/api/") or path == "/metrics")
+            (path.startswith(("/api/", "/v1/", "/mcp")) or path == "/metrics")
             and method != "OPTIONS"
             and path != "/api/system/health"
             and not path.startswith(("/api/share/", "/api/auth/"))  # a share token or sign-in is the credential
@@ -1163,6 +1168,8 @@ def create_app(
             raise HTTPException(409, str(exc)) from exc
         return {"items": items}
 
+    mcp = add_gateway(app)
+
     if settings.ui_dist_dir and (settings.ui_dist_dir / "index.html").is_file():
         _mount_ui(app, settings.ui_dist_dir)
     return app
@@ -1411,7 +1418,7 @@ def _mount_ui(app: FastAPI, dist: Path) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     async def spa(path: str) -> FileResponse:
-        if path.startswith("api/"):
+        if path.startswith(("api/", "v1/")):
             raise HTTPException(404)
         candidate = dist / path
         if safe_name.match(path) and candidate.is_file():

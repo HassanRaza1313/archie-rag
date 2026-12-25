@@ -182,6 +182,26 @@ checks. Send it as `Authorization: Bearer rk_…`. Archie stores only a hash and
 stops it at once, and what a key changes appears in the change history under its name. A key that is wrong or
 revoked is refused even on a fresh install that has no accounts yet.
 
+### Chat apps and AI agents
+
+Any chatbot can be used from other software with an API key (above). Use Archie's own address, for example
+`http://localhost:8080` in Docker or `http://localhost:8000` locally:
+
+| For | Address | Notes |
+|---|---|---|
+| Open WebUI, Slack bots, OpenAI clients | `<archie>/v1` | Chatbots appear as models. The conversation comes from the client; system messages and sampling settings are ignored, because the chatbot's own settings decide how it answers. Sources are listed at the end of each answer |
+| Claude and other MCP clients | `<archie>/mcp` | Streamable HTTP. Tools: `list_chatbots`, `ask` (a checked answer with sources) and `search` (the passages only, no chat model) |
+
+```bash
+curl http://localhost:8080/v1/chat/completions -H "Authorization: Bearer rk_…" -H "Content-Type: application/json" \
+  -d '{"model": "My chatbot", "messages": [{"role": "user", "content": "How do I start?"}]}'
+
+claude mcp add --transport http archie http://localhost:8080/mcp --header "Authorization: Bearer rk_…"
+```
+
+A key limited to one chatbot sees only that one. In Open WebUI, choose another model for titles and tags (Admin
+Settings › Interface), or those requests are answered from your documents too.
+
 ### Optional readers
 | Extra | Adds | Install locally |
 |---|---|---|

@@ -2,6 +2,11 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change settings or the API.
 
+## Unreleased
+
+- An OpenAI-compatible endpoint (`/v1`): every chatbot is a model that chat apps and OpenAI clients can use.
+- An MCP server (`/mcp`): AI agents can list chatbots, ask them and search their documents.
+
 ## 0.1.0 (2026-12-25)
 
 First release: a chatbot over your own documents that shows its sources.
