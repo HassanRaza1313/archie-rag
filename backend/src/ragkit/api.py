@@ -33,7 +33,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from ragkit import __version__, connections, otel, sso
+from ragkit import __version__, connections, otel, scope, sso
 from ragkit.access import STRANGER, Reader, folder_choices, hidden_from, inside
 from ragkit.accounts import (
     INVITE_DAYS,
@@ -65,7 +65,7 @@ from ragkit.config import (
     preset_config,
 )
 from ragkit.connectors import ACCOUNT_KINDS, CONNECTORS, Account, ConnectorError
-from ragkit.enrichment import Enrichment
+from ragkit.enrichment import SUMMARY_ORDINAL, Enrichment
 from ragkit.evaluation import GoldenItem, draft, evaluate, rerun
 from ragkit.formats import IMAGE_TYPES, MEDIA_TYPES
 from ragkit.gateway import add_gateway
@@ -1141,6 +1141,19 @@ def create_app(
     async def suggestions(kb_id: str, request: Request, context: Ctx) -> list[str]:
         return await suggest(context, kb_or_404(context, kb_id), reader_of(request.state.identity))
 
+    @app.get("/api/kbs/{kb_id}/choices")
+    async def look_in(kb_id: str, request: Request, context: Ctx) -> dict[str, list[str]]:
+        """The folders and kinds of document a question can be limited to."""
+        kb = kb_or_404(context, kb_id)
+        if not kb["active_collection"]:
+            return {"folders": [], "kinds": []}
+
+        def find() -> dict[str, list[str]]:
+            hidden = hidden_from(context.db, kb, reader_of(request.state.identity))
+            return scope.choices(context.db.document_reports(kb["active_collection"]), hidden)
+
+        return await asyncio.to_thread(find)
+
     # Who may see which folders (owners only)
 
     @app.get("/api/kbs/{kb_id}/access")
@@ -1180,6 +1193,7 @@ def create_app(
     async def document_chunks(kb_id: str, uri: str, context: Ctx) -> dict[str, Any]:
         collection = active_collection(context, kb_id)
         rows = await asyncio.to_thread(context.index.document_chunks, collection, uri)
+        rows = [row for row in rows if row.get("ordinal") != SUMMARY_ORDINAL]  # not the document's own words
         if not rows:
             raise HTTPException(404, "no indexed chunks for that document")
         edits = context.db.chunk_edits(kb_id, uri, str(rows[0].get("content_hash", "")))
@@ -1260,6 +1274,12 @@ def create_app(
             context.index.upsert, collection, [(point, vector, bm25_document_vector(searchable), payload)]
         )
 
+    def check_summary(context: AppContext, kb_id: str, collection: str, uri: str) -> None:
+        """A summary written before a passage was changed may repeat it, so it is set aside while changes stand."""
+        for row in context.index.document_chunks(collection, uri, (SUMMARY_ORDINAL, SUMMARY_ORDINAL)):
+            changed = bool(context.db.chunk_edits(kb_id, uri, str(row.get("content_hash", ""))))
+            context.index.set_payload(collection, str(row["id"]), {"excluded": changed})
+
     @app.patch("/api/kbs/{kb_id}/documents/chunks")
     async def edit_chunk(kb_id: str, body: ChunkEditBody, context: Ctx) -> dict[str, Any]:
         collection = active_collection(context, kb_id)
@@ -1279,6 +1299,7 @@ def create_app(
         context.db.save_chunk_edit(
             kb_id, body.uri, str(payload.get("content_hash", "")), body.ordinal, text, body.excluded, original
         )
+        await asyncio.to_thread(check_summary, context, kb_id, collection, body.uri)
         return {"ordinal": body.ordinal, "text": text or payload.get("text"), "excluded": body.excluded}
 
     @app.delete("/api/kbs/{kb_id}/documents/chunks", status_code=204)
@@ -1295,6 +1316,7 @@ def create_app(
                 await reindex_chunk(context, kb_id, collection, payload, point, previous["original"])
             await asyncio.to_thread(context.index.set_payload, collection, point, {"excluded": False})
         context.db.clear_chunk_edit(kb_id, uri, ordinal)
+        await asyncio.to_thread(check_summary, context, kb_id, collection, uri)
 
     @app.get("/api/kbs/{kb_id}/uploads")
     async def list_uploads(kb_id: str, context: Ctx) -> list[dict[str, Any]]:
@@ -1310,7 +1332,7 @@ def create_app(
 
     def answer(context: AppContext, kb_id: str, body: ChatBody, reader: Reader) -> StreamingResponse:
         _, config = context.db.get_config(kb_id)
-        allowed = {*BUILTIN_FILTER_FIELDS, *config.retrieval.filter_fields}
+        allowed = {*BUILTIN_FILTER_FIELDS, *scope.CHOICES, *config.retrieval.filter_fields}
         if unknown := set(body.filters) - allowed:
             raise HTTPException(422, f"cannot filter on {sorted(unknown)}; allowed: {sorted(allowed)}")
         request = ChatRequest(body.query, body.session_id, dict(body.filters), dict(body.profile), reader=reader)

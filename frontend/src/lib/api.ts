@@ -54,6 +54,9 @@ export interface Job extends JobRef {
   failures: { document: string; stage: string; error: string }[];
 }
 
+/** What a question is limited to: one folder, or one kind of document. */
+export type LookIn = { folder: string } | { kind: string };
+
 export interface Source {
   label: string;
   chunk_id: string;
@@ -421,6 +424,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export interface DocumentReport {
+  /** Written by a model when documents are described. */
+  kind?: string | null;
+  summary?: string | null;
   reader?: "fast" | "layout";
   template?: string | null;
   pages?: number;
@@ -663,6 +669,7 @@ export const api = {
     request<{ items: GoldenItem[] }>(`/api/kbs/${id}/golden`, { method: "PUT", body: JSON.stringify({ items }) }),
   draftGolden: (id: string, count = 10) =>
     request<{ items: GoldenItem[] }>(`/api/kbs/${id}/golden/draft`, json({ count })),
+  choices: (kbId: string) => request<{ folders: string[]; kinds: string[] }>(`/api/kbs/${kbId}/choices`),
   suggestions: (base: string) => request<string[]>(`${base}/suggestions`),
   folders: (path?: string) =>
     request<FolderListing>(`/api/system/folders${path ? `?path=${encodeURIComponent(path)}` : ""}`),
@@ -729,7 +736,7 @@ export async function* readSse<T>(response: Response, signal?: AbortSignal): Asy
 
 export async function streamChat(
   base: string,
-  body: { query: string; session_id: string; profile: Record<string, string> },
+  body: { query: string; session_id: string; profile: Record<string, string>; filters?: LookIn },
   signal: AbortSignal,
 ): Promise<AsyncGenerator<ChatEvent>> {
   const response = await fetch(`${base}/chat`, {

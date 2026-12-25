@@ -19,6 +19,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from ragkit.enrichment import SUMMARY
 from ragkit.index import VectorIndex
 from ragkit.privacy import Redactor
 from ragkit.providers import ChatOptions, ProviderRegistry
@@ -178,6 +179,8 @@ def pick_passages(payloads: list[dict[str, Any]], count: int) -> list[dict[str, 
     """Spread ``count`` passages across documents, evenly through each one, so no single file dominates."""
     documents: dict[str, list[dict[str, Any]]] = {}
     for payload in payloads:
+        if payload.get("content_type") == SUMMARY:  # a question must be answerable from the document itself
+            continue
         if not payload.get("excluded") and len(str(payload.get("text", ""))) >= MIN_PASSAGE_CHARS:
             documents.setdefault(str(payload.get("document_uri", "")), []).append(payload)
     if not documents:

@@ -19,6 +19,11 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
   by side, with their time and cost.
 - Single sign-on with Google, Microsoft, Okta or any OpenID Connect service, set up by an owner under People. People
   you added get in with their work account; you can also let a whole email domain join.
+- **Look in** (Ask): limit a question to one folder or one kind of document. A retry no longer drops a limit someone
+  chose, in the API's `filters` too: Archie says it found nothing instead of answering from elsewhere.
+- **Describe each document** (Settings › Enrichment, off by default): a summary and a kind (policy, contract, report…)
+  for every document, one model call each. The summary answers "what is this about?" and is marked as Archie's words.
+- A question that names a document ("what does the travel policy say about…") is answered from that document first.
 - **Limited folders** (Documents): an owner chooses which people get answers from a folder. For everyone else, shared
   links and "ask" keys, it is never searched, calculated from, cited or suggested.
 - **Keep questions** (Settings › Telemetry): never, without personal data (the default) or word for word. Activity can

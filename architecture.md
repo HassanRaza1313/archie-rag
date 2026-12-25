@@ -64,6 +64,7 @@ backend/src/ragkit/
   evaluation.py   golden-set retrieval evaluation; drafts golden sets and re-runs them after changes
   tables.py       spreadsheets and record fields as tables; the sandboxed query behind exact figures
   access.py       who may see which folders
+  scope.py        which documents a question is about (picked or named)
   otel.py         optional OpenTelemetry export of request traces
   pages.py        the original page behind a passage, marked; document dates
   isolation.py    memory cap and stop button for child processes that read untrusted files
@@ -463,6 +464,7 @@ shortcut: query embeddings, index builds and quality runs are not priced; add th
 | `GET /api/system/folders?path=` | Folder picker: one level inside the allowed data roots, with supported-file counts |
 | `GET /api/setup/models?preset=` | Whether a preset's models are installed; Archie's built-in search model as a fallback |
 | `DELETE /api/kbs/{id}/sessions/{sid}` | Forget a conversation |
+| `GET /api/kbs/{id}/choices` | Folders and kinds of document a question can be limited to |
 | `GET/PUT /api/kbs/{id}/access` | Folders only some people may see (owners) |
 | `GET /api/kbs/{id}/questions.csv`, `DELETE /api/kbs/{id}/questions` | Export what is kept of the questions; delete it all (owners) |
 | `GET /api/traces`, `GET /api/traces/{id}`, `GET /api/kbs/{id}/stats` | Telemetry |

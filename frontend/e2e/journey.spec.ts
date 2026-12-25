@@ -217,3 +217,37 @@ test("an API key made in Preferences works in another app until it is revoked", 
   await expect(dialog.getByText("Open WebUI")).toHaveCount(0);
   expect((await request.get(`${address}/models`, { headers })).status()).toBe(401);
 });
+
+test("a question is limited to one folder, then to one kind of document once Archie has described them", async ({
+  page,
+}) => {
+  const id = /\/kb\/([^/]+)/.exec(chatbot)?.[1];
+  const files = () => page.getByRole("main").getByRole("list").last();
+  await page.goto(chatbot);
+  await page.getByLabel("Look in").selectOption({ label: "hr" });
+  await ask(page, "What is the night shift allowance?");
+  await expect(page.getByText("Looked in hr")).toBeVisible();
+  await expect(files()).toContainText("night-shifts.md");
+  await ask(page, QUESTION); // answered from the composting guide a moment ago, which isn't in this folder
+  await expect(page.getByText("I do not have enough information to answer this question.")).toBeVisible();
+
+  await page.goto(`/kb/${id}/manage/settings`);
+  await page.getByRole("button", { name: /^Enrichment/ }).click();
+  await page.getByRole("switch", { name: "Describe each document" }).click();
+  await page.getByRole("button", { name: /rebuild/ }).click();
+  await expect
+    .poll(async () => (await (await page.request.get(`/api/kbs/${id}/choices`)).json()).kinds, { timeout: 45_000 })
+    .toEqual(["Manual", "Policy"]);
+
+  await page.goto(chatbot);
+  await page.getByRole("button", { name: "New Conversation" }).click();
+  await page.getByLabel("Look in").selectOption({ label: "Policy" });
+  await ask(page, "When are refunds paid after a return arrives at the warehouse?");
+  await expect(files()).toContainText("store-policy.pdf");
+  await expect(files()).not.toContainText(".md");
+  await page.screenshot({ path: "test-results/look-in.png" });
+
+  await page.goto(`/kb/${id}/manage/documents?uri=store-policy.pdf`);
+  await expect(page.getByRole("region", { name: "Summary" })).toContainText("A policy for the demo");
+  await page.screenshot({ path: "test-results/summary.png" });
+});

@@ -8,6 +8,7 @@ a temporary folder, so every start is a first run.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import sys
@@ -37,6 +38,9 @@ def _policy(path: Path) -> None:
 def _reply(messages: list[dict[str, str]]) -> str:
     """The stand-in model, taught one sum: it writes the query, and the figure comes from running it."""
     prompt = messages[-1]["content"]
+    if "Describe this document" in prompt:
+        kind = "Policy" if "policy" in prompt.split(">", 1)[0].lower() else "Manual"
+        return json.dumps({"kind": kind, "summary": f"A {kind.lower()} for the demo, described in one sentence."})
     if "You turn questions" in prompt:
         wanted = "total revenue in Berlin" in prompt
         return "SELECT city, SUM(revenue) AS revenue FROM sales WHERE city = 'berlin'" if wanted else "NONE"

@@ -99,13 +99,12 @@ async def test_unrelated_question_abstains_after_retry(built: tuple[World, str, 
     assert all(s.get("closest") for s in result["sources"])
 
 
-async def test_broaden_strategy_drops_filters(world_factory: Any) -> None:
+async def test_a_retry_never_leaves_what_the_person_limited_it_to(world_factory: Any) -> None:
     world, kb_id, agent = await world_factory(agent={"strategies": ["broaden"], "max_reformulations": 1})
     result = await ask(agent, kb_id, COMPOST_Q, filters={"file_name": "remote-team-handbook.md"})
-    trace = trace_of(world, result)
-    assert any("broaden" in d for d in trace["data"]["decisions"])
-    assert result["final"]["outcome"] == "answered"
-    assert result["sources"][0]["file"] == "home-composting-guide.md"
+    assert any("broaden" in d for d in trace_of(world, result)["data"]["decisions"])
+    assert result["final"]["outcome"] == "abstained"
+    assert {source["file"] for source in result["sources"]} == {"remote-team-handbook.md"}
 
 
 async def test_filtered_requests_bypass_the_cache(built: tuple[World, str, Agent]) -> None:

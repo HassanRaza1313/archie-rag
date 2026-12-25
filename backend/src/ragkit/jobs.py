@@ -27,7 +27,7 @@ from typing import Any
 
 from ragkit.chunking import Chunk, chunk_document
 from ragkit.config import KnowledgeBaseConfig, ParsingConfig
-from ragkit.enrichment import Enrichment, enrich_chunks
+from ragkit.enrichment import Enrichment, describe_document, enrich_chunks, summary_chunk
 from ragkit.evaluation import rerun
 from ragkit.formats import MEDIA_TYPES
 from ragkit.index import VectorIndex, collection_name, point_id
@@ -463,6 +463,19 @@ class Builder:
                 if extra := enrichment.search_text():
                     chunk.embed_text = f"{extra}\n\n{chunk.embed_text}"
             tracker.add("enrich", items_in=len(chunks), items_out=len(chunks) - counts["failed"])
+        quality = parse_quality(parsed, chunks)
+        description = None
+        if config.enrichment.documents and any(not chunk.excluded for chunk in chunks):
+            provider = self.providers.get(config.enrichment.provider)
+            description, how = await describe_document(
+                parsed.title, chunks, config.enrichment, provider, self.db, kb_id
+            )
+            enrichment_counts[how] += 1
+            if description and untrusted:  # a hostile page may have talked the model into repeating it
+                description.summary = strip_instructions(description.summary)
+            if description and description.summary:
+                chunks.append(summary_chunk(parsed.title, description.summary, chunks, parsed.page_count))
+                enrichments.append(Enrichment())
         embedder = self.providers.get(config.embedding.provider)
         size = config.embedding.batch_size
         vectors: list[list[float]] = []
@@ -492,7 +505,10 @@ class Builder:
             "duplicates": duplicates,
             "edited": len(edits),
             "flagged": sum(bool(chunk.flagged) for chunk in chunks),
-            "quality": parse_quality(parsed, chunks),
+            "quality": quality,
+            "title": parsed.title,
+            "kind": description.kind if description else None,
+            "summary": description.summary if description else None,
         }
         self.db.record_document(collection, ref.uri, content_hash, len(chunks), report)
         return len(chunks)
