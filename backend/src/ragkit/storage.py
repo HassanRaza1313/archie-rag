@@ -384,11 +384,8 @@ class Database:
     def delete_kb(self, kb_id: str) -> None:
         with self.transaction() as conn:
             conn.execute("DELETE FROM knowledge_bases WHERE id = ?", (kb_id,))
-            # Cached answers quote the documents, so they go with the chatbot.
-            conn.execute("DELETE FROM answer_cache WHERE scope LIKE ?", (f"{kb_id}:%",))
+            self._erase_answers(conn, kb_id)  # cached answers quote the documents, so they go with the chatbot
             conn.execute("DELETE FROM enrichment_cache WHERE kb_id = ?", (kb_id,))  # written from its documents
-            prefix = f"{kb_id}:"
-            conn.execute("DELETE FROM conversation_turns WHERE substr(session_key, 1, ?) = ?", (len(prefix), prefix))
 
     def add_config_version(self, kb_id: str, config: KnowledgeBaseConfig) -> int:
         with self.transaction() as conn:
@@ -729,12 +726,38 @@ class Database:
         """Recent questions that went unanswered or were rated unhelpful, newest first."""
         return self._all(
             "SELECT kb_id, query, outcome, feedback, created_at FROM traces "
-            "WHERE created_at >= ? AND (outcome = 'abstained' OR feedback = -1) ORDER BY created_at DESC LIMIT ?",
+            "WHERE created_at >= ? AND query <> '' AND (outcome = 'abstained' OR feedback = -1) "
+            "ORDER BY created_at DESC LIMIT ?",
             (since, limit),
         )
 
     def purge_traces(self, kb_id: str, older_than: float) -> int:
         return self._run("DELETE FROM traces WHERE kb_id = ? AND created_at < ?", (kb_id, older_than))
+
+    def purge_cache(self, kb_id: str, older_than: float) -> int:
+        prefix = f"{kb_id}:"
+        query = "DELETE FROM answer_cache WHERE substr(scope, 1, ?) = ? AND last_asked_at < ?"
+        return self._run(query, (len(prefix), prefix, older_than))
+
+    def asked_questions(self, kb_id: str) -> list[dict[str, Any]]:
+        """Every kept question, oldest first, for export."""
+        return self._all(
+            "SELECT created_at, query, outcome, total_ms, confidence, feedback, cost, config_version FROM traces "
+            "WHERE kb_id = ? ORDER BY created_at",
+            (kb_id,),
+        )
+
+    def erase_questions(self, kb_id: str) -> None:
+        """Everything visitors asked this chatbot and were told: activity, cached answers and conversations."""
+        with self.transaction() as conn:
+            conn.execute("DELETE FROM traces WHERE kb_id = ?", (kb_id,))
+            self._erase_answers(conn, kb_id)
+
+    @staticmethod
+    def _erase_answers(conn: Any, kb_id: str) -> None:
+        prefix = f"{kb_id}:"
+        for table, column in (("answer_cache", "scope"), ("conversation_turns", "session_key")):
+            conn.execute(f"DELETE FROM {table} WHERE substr({column}, 1, ?) = ?", (len(prefix), prefix))  # noqa: S608
 
     # Golden sets and their runs
 

@@ -106,7 +106,7 @@ Schema and the frontend renders the setup pages from it. Adding a field in Pytho
 | Generation | provider, model (qwen3.5:9b), temperature 0.1, system prompt | prompt template, max tokens, context window, thinking |
 | Cache & memory | answer cache, conversation memory | paraphrase matching + threshold 0.95, cache 25 / history 100, turns 6 |
 | Privacy | detectors (email, phone, card, IBAN, IP, national ID) | redact sources to the model (auto ★ / always / never), redact at ingest |
-| Telemetry | level (minimal / standard ★ / verbose) | retention 14 days |
+| Telemetry | level (minimal / standard ★ / verbose), keep questions (off / redacted ★ / full) | retention 14 days, for traces and cached answers |
 
 Presets: `balanced` (defaults), `high_accuracy` (bge-reranker-base, 40 candidates, 2 retries, LLM answer check,
 decomposition, no paraphrase cache), `low_latency` (12 candidates, top 4, no retries, shorter answers).
@@ -457,6 +457,7 @@ shortcut: query embeddings, index builds and quality runs are not priced; add th
 | `GET /api/system/folders?path=` | Folder picker: one level inside the allowed data roots, with supported-file counts |
 | `GET /api/setup/models?preset=` | Whether a preset's models are installed; Archie's built-in search model as a fallback |
 | `DELETE /api/kbs/{id}/sessions/{sid}` | Forget a conversation |
+| `GET /api/kbs/{id}/questions.csv`, `DELETE /api/kbs/{id}/questions` | Export what is kept of the questions; delete it all (owners) |
 | `GET /api/traces`, `GET /api/traces/{id}`, `GET /api/kbs/{id}/stats` | Telemetry |
 | `GET /api/kbs/{id}/suggestions` | Starter questions drawn from the indexed sections |
 | `GET /api/kbs/{id}/documents`, `GET …/documents/chunks?uri=` | Per-document reports; a document's chunks in order |

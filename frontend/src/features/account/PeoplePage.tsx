@@ -26,6 +26,7 @@ export const ROLE_LABELS: Record<Role, string> = { viewer: "Can ask", editor: "C
 const ACTIONS: Record<string, string> = {
   "POST /api/kbs": "created a chatbot",
   "DELETE /api/kbs/{kb_id}": "deleted a chatbot",
+  "DELETE /api/kbs/{kb_id}/questions": "deleted every kept question",
   "POST /api/kbs/{kb_id}/configs": "changed settings",
   "POST /api/kbs/{kb_id}/builds": "started a build",
   "POST /api/jobs/{job_id}/cancel": "cancelled a build",

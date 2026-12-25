@@ -407,8 +407,13 @@ class TelemetryConfig(BaseModel):
     level: Literal["minimal", "standard", "verbose"] = option(
         "standard", "Level", "minimal: log line only. standard: full trace. verbose: also chunk text and prompt."
     )
+    questions: Literal["off", "redacted", "full"] = option(
+        "redacted",
+        "Keep questions",
+        "off: never written down. redacted: without personal data. full: word for word.",
+    )
     retention_days: int = option(
-        14, "Retention (days)", "Traces older than this are deleted.", tier="advanced", ge=1, le=3650
+        14, "Retention (days)", "Kept questions and answers are deleted after this.", ge=1, le=3650
     )
 
 
@@ -443,6 +448,9 @@ class KnowledgeBaseConfig(BaseModel):
         """Hash of everything that shapes an answer; scopes the answer cache."""
         names = ("retrieval", "fusion", "rerank", "context", "agent", "generation", "privacy")
         return _digest({name: getattr(self, name).model_dump() for name in names})
+
+    def keeps_questions(self) -> bool:
+        return self.telemetry.questions != "off" and self.telemetry.level != "minimal"
 
 
 def _digest(payload: dict[str, Any]) -> str:

@@ -19,6 +19,12 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
   by side, with their time and cost.
 - Single sign-on with Google, Microsoft, Okta or any OpenID Connect service, set up by an owner under People. People
   you added get in with their work account; you can also let a whole email domain join.
+- **Keep questions** (Settings › Telemetry): never, without personal data (the default) or word for word. Activity can
+  export the kept questions as a spreadsheet, and an owner can delete everything asked.
+- Fixed: the answer cache kept questions word for word, for ever, and even with the minimal record level. It now follows
+  the same choice and retention, and a question holding personal data is not cached.
+- Fixed: a query written for a total could carry personal data from the question into Activity and tracing tools.
+- Fixed: chatbot names can use letters of any language.
 - PostgreSQL for the app's state (`RAG_DATABASE_URL`), so Archie can run on several machines. A backup restores onto
   either database, which is also how to move between them.
 - A Helm chart for Kubernetes, tested on a real cluster on every change (setup.md §4).

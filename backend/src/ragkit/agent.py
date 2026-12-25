@@ -258,7 +258,7 @@ class Agent:
         trace = Trace(
             kb_id,
             version,
-            redact(request.query, config.privacy.detectors),
+            request.query,
             request.session_id,
             level=config.telemetry.level,
         )
@@ -267,7 +267,7 @@ class Agent:
                 yield event
         finally:
             self._price(trace, config)
-            self._finish(trace)
+            self._finish(trace, config)
 
     async def try_out(
         self, kb_id: str, query: str, version: int | None = None, model: tuple[str, str] | None = None
@@ -406,7 +406,11 @@ class Agent:
             memo[key] = list(await provider.embed(config.embedding.model, queries, "query"))
         return memo[key]
 
-    def _finish(self, trace: Trace) -> None:
+    def _finish(self, trace: Trace, config: KnowledgeBaseConfig) -> None:
+        if config.telemetry.questions == "off":
+            trace.forget_question()
+        elif config.telemetry.questions == "redacted":
+            trace.redact(Redactor(config.privacy.detectors).redact)
         if trace.level != "minimal":
             self.db.insert_trace(trace.to_record())
         REQUEST_LOGGER.info(trace.log_line())
@@ -418,7 +422,8 @@ class Agent:
     ) -> AsyncIterator[Event]:
         llm = self.providers.get(config.generation.provider)
         trace.model = config.generation.model
-        session_id = f"{kb['id']}:{request.session_id}" if request.session_id else None  # one chatbot's memory only
+        remembers = request.session_id and config.telemetry.questions != "off"
+        session_id = f"{kb['id']}:{request.session_id}" if remembers else None  # one chatbot's memory only
         history = (
             await asyncio.to_thread(self.db.turns, session_id, config.cache.memory_turns, time.time() - MEMORY_TTL_S)
             if config.cache.memory and session_id
@@ -466,9 +471,21 @@ class Agent:
         if config.retrieval.groups:  # an answer also depends on every group's index
             index_hash = hashlib.sha256("|".join(f"{t.kb_id}:{t.index_hash}" for t in targets).encode()).hexdigest()
         scope = scope_key(kb["id"], index_hash, config.query_fingerprint())
-        cacheable = config.cache.enabled and not condensed and not personalised and not request.filters
+        # The cache writes questions down, so it follows the same choice. One naming a person rarely comes twice anyway.
+        private = not config.keeps_questions() or (
+            config.telemetry.questions == "redacted" and redact(question, config.privacy.detectors) != question
+        )
+        cacheable = config.cache.enabled and not (condensed or personalised or request.filters or private)
         if config.cache.enabled and not cacheable:
-            reason = "follow-up" if condensed else "personalised request" if personalised else "filtered request"
+            reason = (
+                "follow-up"
+                if condensed
+                else "personalised request"
+                if personalised
+                else "filtered request"
+                if request.filters
+                else "private question"
+            )
             trace.decide(f"cache bypassed: {reason}")
         if cacheable:
             with trace.span("cache") as attributes:
@@ -752,7 +769,8 @@ class Agent:
                     fix = tables.FIX_PROMPT.format(prompt=prompt, query=query, error=exc)
                     query = tables.query_of(await self._complete(llm, config, fix, trace, max_tokens=500))
                     if query is None:
-                        trace.decide(f"tables: gave up on a query that failed ({exc})")
+                        attributes["failed"] = str(exc)
+                        trace.decide("tables: gave up on a query that failed")
                         return None
                     result = await asyncio.to_thread(workspace.run, query)
                 attributes["query"] = result.query
@@ -760,8 +778,8 @@ class Agent:
                     trace.decide("tables: the query found nothing")
                     return None
         except Exception as exc:
-            logger.warning("calculation failed: %s", exc)
-            trace.decide(f"tables: could not calculate ({type(exc).__name__}: {str(exc)[:200]})")
+            logger.warning("calculation failed: %s", type(exc).__name__)  # the message may quote the question
+            trace.decide(f"tables: could not calculate ({type(exc).__name__})")
             return None
         finally:
             if workspace:

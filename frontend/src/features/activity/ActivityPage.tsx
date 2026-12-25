@@ -1,8 +1,9 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { TracePanel } from "../../components/TracePanel";
 import {
+  Button,
   buttonClass,
   Dialog,
   EmptyState,
@@ -16,6 +17,7 @@ import {
 } from "../../components/ui";
 import { api } from "../../lib/api";
 import { formatMs, formatPercent, relativeTime } from "../../lib/format";
+import { can, useMe } from "../account/auth";
 
 const OUTCOMES: [string, string][] = [
   ["", "Every question"],
@@ -24,6 +26,65 @@ const OUTCOMES: [string, string][] = [
   ["abstained", "Declined"],
   ["error", "Errors"],
 ];
+
+/** What is kept of people's questions here: take a copy, or delete all of it. */
+function KeptQuestions({ kbId }: { kbId: string }) {
+  const queryClient = useQueryClient();
+  const me = useMe();
+  const [confirming, setConfirming] = useState(false);
+  const kb = useQuery({ queryKey: ["kb", kbId], queryFn: () => api.getKb(kbId) });
+  const save = useMutation({ mutationFn: () => api.exportQuestions(kbId, kb.data?.name ?? "Chatbot") });
+  const erase = useMutation({
+    mutationFn: () => api.eraseQuestions(kbId),
+    onSuccess: () => {
+      setConfirming(false);
+      void queryClient.invalidateQueries({ queryKey: ["traces", kbId] });
+      void queryClient.invalidateQueries({ queryKey: ["stats", kbId] });
+    },
+  });
+  return (
+    <>
+      <Group
+        title="Kept questions"
+        className="max-w-2xl"
+        footer="What is kept, and for how long, is under Settings › Telemetry."
+      >
+        <Row label="Save a copy" detail="A spreadsheet of every question, its outcome and its rating">
+          <Button size="sm" busy={save.isPending} onClick={() => save.mutate()}>
+            Export
+          </Button>
+        </Row>
+        {can(me.data, "owner") && (
+          <Row label="Delete everything asked" detail="Questions, reused answers and conversations">
+            <Button size="sm" onClick={() => setConfirming(true)}>
+              Delete…
+            </Button>
+          </Row>
+        )}
+      </Group>
+      <ErrorNote error={save.error} />
+      <Dialog
+        open={confirming}
+        onClose={() => setConfirming(false)}
+        title="Delete every kept question?"
+        footer={
+          <>
+            <Button onClick={() => setConfirming(false)}>Cancel</Button>
+            <Button variant="danger" busy={erase.isPending} onClick={() => erase.mutate()}>
+              Delete All
+            </Button>
+          </>
+        }
+      >
+        <p className="text-base text-slate">
+          This can't be undone. Ratings, costs and answer times go too. The documents and settings stay. Backups made
+          earlier still hold the questions.
+        </p>
+        <ErrorNote error={erase.error} />
+      </Dialog>
+    </>
+  );
+}
 
 export function ActivityPage() {
   const { kbId = "" } = useParams();
@@ -97,7 +158,7 @@ export function ActivityPage() {
                         onClick={() => setTraceId(trace.id)}
                         className="truncate text-left font-semibold hover:text-accent hover:underline"
                       >
-                        {trace.query}
+                        {trace.query || <span className="font-normal text-slate">Question not kept</span>}
                       </button>
                     </td>
                     <td className="py-3 pr-4">
@@ -114,6 +175,7 @@ export function ActivityPage() {
             </table>
           </div>
         )}
+        {traces.data && (traces.data.length > 0 || outcome) && <KeptQuestions kbId={kbId} />}
       </div>
       <Dialog
         open={!!traceId}
@@ -121,9 +183,11 @@ export function ActivityPage() {
         title="How Archie found this"
         variant="side"
         footer={
-          <Link to={`${traceId}/compare`} className={buttonClass("secondary")}>
-            Compare Answers…
-          </Link>
+          traces.data?.find((trace) => trace.id === traceId)?.query ? (
+            <Link to={`${traceId}/compare`} className={buttonClass("secondary")}>
+              Compare Answers…
+            </Link>
+          ) : undefined
         }
       >
         {traceId && <TracePanel traceId={traceId} />}

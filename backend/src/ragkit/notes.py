@@ -284,6 +284,11 @@ NOTES: dict[str, dict[str, str]] = {
         "standard": "Keeps what each answer searched and decided, with personal data hidden.",
         "verbose": "Also keeps the passages and prompts: best for debugging, stores the most.",
     },
+    "telemetry.questions": {
+        "off": "Nothing asked is written down. Follow-ups aren't understood, and Activity shows only numbers.",
+        "redacted": "Emails, phone numbers and other personal data are hidden in what is kept.",
+        "full": "Keeps every question as typed. Tell the people who ask.",
+    },
     "telemetry.retention_days": {
         "up": "Activity reaches further back; more stored data.",
         "down": "Less stored data; older questions disappear sooner.",

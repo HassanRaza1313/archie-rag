@@ -185,7 +185,7 @@ missing indexes rebuild). PostgreSQL for several machines is done too (`postgres
 
 **Done in the security cycle:** D1, D2, D3 (images, audio and video, CSV, JSON, email, EPUB, OpenDocument),
 D4 (every reader in published images), C2 (deleting a chatbot erases its enrichment results; the change history
-keeps a year), C5 (dependency scans in CI), plus the fixes listed in the November security audit below.
+keeps a year; questions kept off, redacted or in full per chatbot, with export and erasure), C5 (dependency scans in CI), plus the fixes listed in the November security audit below.
 
 **Done in phase A:** A1 (share link and website widget, chat-only and rate-limited per visitor), A3 (live model
 check in the setup assistant, with Archie's built-in search model when the usual one is missing), A4 (folder picker),

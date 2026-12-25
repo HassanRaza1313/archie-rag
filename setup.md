@@ -221,6 +221,20 @@ hash), lasting 14 days. Sign-in is limited to 10 attempts a minute per address, 
 change history. A forgotten password: an owner makes a **New Password Link**. `RAG_API_KEY` keeps working as an
 owner-level key for scripts and monitoring, and must be supplied to create the first owner when it is set.
 
+#### What is kept of people's questions
+Per chatbot, under **Settings › Telemetry › Keep questions**:
+
+| Choice | Activity | Reused answers | Follow-ups |
+|---|---|---|---|
+| Off | Outcome, time and cost only | None | Not understood |
+| Redacted (default) | The question with emails, phone numbers, card numbers and the like hidden | Only questions without personal data | Remembered for 12 hours as typed |
+| Full | The question as typed | All | Remembered for 12 hours |
+
+Kept questions and reused answers are deleted after **Retention** (14 days). At the foot of **Activity**, editors can
+export them, and owners can delete everything at once, for example to answer an erasure request. Names of people are not
+detected: choose Off if a question must never be written down. Backups made earlier still hold what they held. Changing
+the choice affects new questions; delete the old ones yourself.
+
 #### Sign in with Google, Microsoft or Okta
 Under **People › Sign-in services**, choose **Add Service…**. Open Archie at the address people will use first: the
 dialog shows the redirect address to give the service, and it must match.

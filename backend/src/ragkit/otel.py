@@ -53,8 +53,8 @@ class TraceExporter:
             "archie.cost_usd": trace.cost,
             "archie.decisions": trace.decisions,
             "session.id": trace.session_id,
-            # The question as Archie stores it, with personal details already removed; none at the minimal level.
-            "input.value": trace.query if trace.level != "minimal" else None,
+            # The question as Archie stores it, with what its privacy settings remove; none at the minimal level.
+            "input.value": (trace.query or None) if trace.level != "minimal" else None,
         }
         root = self._tracer.start_span("chat", kind=SpanKind.SERVER, start_time=at(0), attributes=_clean(attributes))
         inside = set_span_in_context(root)
