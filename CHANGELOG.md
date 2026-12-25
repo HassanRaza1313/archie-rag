@@ -65,6 +65,11 @@ Known limits:
 - Limited folders are Archie's own rules; they don't copy permissions from SharePoint, Google Drive or Confluence.
 - The personal data filter doesn't recognise people's names.
 - Costs leave out some build and helper calls, and Compare Answers isn't in Status totals.
+- API keys have no expiry date or rate limit of their own; revoke one to stop it.
+- Website sources don't defend against DNS rebinding: a hostile site could point Archie at an internal address.
+- Prompt-injection screening matches known English wording only.
+- Two dependency advisories are open: Pillow (GHSA-rr9w-vmjp-9cg9, no fix yet) and transformers
+  (GHSA-p9cj-vqc4-6qf6, fixed in a newer version). Both are in features Archie doesn't use.
 
 ## 0.1.0 (2026-12-25)
 
