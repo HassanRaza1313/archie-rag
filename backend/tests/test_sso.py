@@ -215,6 +215,9 @@ def test_what_each_service_vouches_for() -> None:
     assert email("microsoft", email="boss@x.io") is None
     assert email("microsoft", preferred_username="a_y.com#EXT#@x.onmicrosoft.com") is None
 
+    guest = {"iss": "https://login.microsoftonline.com/ours/v2.0", "idp": "https://sts.windows.net/theirs/"}
+    assert email("microsoft", preferred_username="boss@x.io", **guest) is None
+
     tenant = "1a2b3c4d-0000-1111-2222-333344445555"
     assert issuer_for("microsoft", tenant.upper()) == f"https://login.microsoftonline.com/{tenant}/v2.0"
     assert issuer_for("okta", "acme.okta.com/") == "https://acme.okta.com"

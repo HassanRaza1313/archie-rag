@@ -228,7 +228,9 @@ def read_claims(kind: str, claims: dict[str, Any]) -> Claims:
         # Its email claim is whatever someone typed; the sign-in name is checked against the organisation's domains.
         email = str(claims.get("preferred_username") or "").strip().lower()
         domain = email.rpartition("@")[2]
-        vouched = "@" in email and "#ext#" not in email
+        # Guests come from elsewhere: their name is marked, or `idp` names the directory they belong to.
+        guest = "#ext#" in email or claims.get("idp", claims.get("iss")) != claims.get("iss")
+        vouched = "@" in email and not guest
     else:
         vouched = "@" in email and claims.get("email_verified") in (True, "true")
     if kind == "google":
