@@ -303,6 +303,11 @@ class ContextConfig(BaseModel):
         "Search small chunks, then give the model more around each hit. neighbors: the chunk before and after. "
         "section: the whole section (within the token budget).",
     )
+    follow_references: bool = option(
+        True,
+        "Follow references",
+        'When a found passage names another document ("see the travel policy"), read the best passage of that one too.',
+    )
     old_after_months: int = option(
         24, "Old after (months)", "Sources last changed longer ago are marked as old. 0 = never.", ge=0, le=600
     )

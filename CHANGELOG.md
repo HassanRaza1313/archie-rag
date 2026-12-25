@@ -2,7 +2,7 @@
 
 Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor version may change settings or the API.
 
-## Unreleased
+## 0.2.0 (2026-12-25)
 
 - Fixed: correct answers that began "According to the …" could be marked as unverified.
 - Published load figures and a script to measure your own server (`bench/live.py`).
@@ -21,6 +21,9 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
   by side, with their time and cost.
 - Single sign-on with Google, Microsoft, Okta or any OpenID Connect service, set up by an owner under People. People
   you added get in with their work account; you can also let a whole email domain join.
+- **Follow references** (Settings › Context, on by default): when a found passage names another document ("follow the
+  incident procedure"), the best passage of that document is read too. In our test of ten questions that need two
+  documents, six now get both instead of one.
 - **Other languages.** In Arabic, Chinese, Hindi, Japanese, Russian and other non-Latin scripts the ranking model called
   every passage a match, so Archie never declined, and true Arabic and Hindi answers were marked unverified. Such texts
   now get multilingual models by themselves. Chinese, Japanese and Thai are searchable by keyword and cut to the right
@@ -52,6 +55,16 @@ Versions follow [Semantic Versioning](https://semver.org). Before 1.0, a minor v
 - An MCP server (`/mcp`): AI agents can list chatbots, ask them and search their documents.
 - Fixed: after saving a different search model, questions failed until the rebuild finished. The chatbot now keeps
   answering from the index it has.
+
+Known limits:
+
+- Sign-in with Google, Microsoft and Okta, and the connectors other than databases, are tested against stand-ins, not
+  the real services.
+- Several machines (PostgreSQL) still share one documents folder, and one of them writes at a time.
+- Totals from spreadsheets aren't calculated while a question is limited with **Look in**.
+- Limited folders are Archie's own rules; they don't copy permissions from SharePoint, Google Drive or Confluence.
+- The personal data filter doesn't recognise people's names.
+- Costs leave out some build and helper calls, and Compare Answers isn't in Status totals.
 
 ## 0.1.0 (2026-12-25)
 

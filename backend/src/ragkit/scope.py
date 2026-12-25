@@ -12,6 +12,7 @@ from pathlib import PurePosixPath
 from typing import Any
 
 from ragkit.access import Hidden, folder_choices, inside
+from ragkit.textutil import split_sentences
 
 CHOICES = ("folder", "kind")  # chat filters answered here; any others match fields stored with each passage
 MAX_NAMED = 5  # more matches than this and the words are not a document's name
@@ -73,6 +74,28 @@ def _pointed_at(plain: str, name: str) -> bool:
         if _BEFORE.search(plain[: match.start()].strip()):
             return True
     return False
+
+
+def referred(text: str, reports: Sequence[dict[str, Any]], hidden: Hidden) -> list[tuple[str, str]]:
+    """(document, the sentence) for each other document a passage refers to by its full title or file name.
+
+    Titles of one word are too common to be a reference."""
+    whole = f" {_plain(text)} "
+    found = []
+    for row in reports:
+        path = PurePosixPath(row["uri"].rpartition("://")[2])
+        names = {_plain(path.stem), _plain(str(row["report"].get("title") or ""))}
+        name = next((name for name in names if " " in name and f" {name} " in whole), None)
+        if (
+            name is None
+            and path.suffix
+            and re.search(rf"(?<![\w-]){re.escape(path.name.casefold())}(?!\w)", text.casefold())
+        ):
+            name = _plain(path.name)
+        if name and not hidden.covers(row["uri"]):
+            sentence = next((s for s in split_sentences(text) if f" {name} " in f" {_plain(s)} "), text[:300])
+            found.append((row["uri"], sentence))
+    return found
 
 
 def choices(reports: Sequence[dict[str, Any]], hidden: Hidden) -> dict[str, list[str]]:

@@ -42,6 +42,7 @@ from ragkit.textutil import estimate_tokens, looks_english, split_sentences
 logger = logging.getLogger(__name__)
 
 Event = dict[str, Any]
+MAX_REFERENCES = 3  # other documents read because a found passage refers to them
 PROFILE_SAMPLE = 2000  # passages per group the router learns its vocabulary from
 
 CONDENSE_PROMPT = """Rewrite the follow-up question as a standalone question in its own language, using the conversation
@@ -396,6 +397,10 @@ class Agent:
         reranker = await self._reranker(config, trace)
         candidates = config.retrieval.candidates
         result = await self._retrieve_all([query], vectors, targets, config, reranker, None, candidates)
+        if config.context.follow_references and result.selected:
+            result.selected += await self._follow_references(
+                query, result.selected, targets, reranker, None, memo, trace
+            )
         return [source_label(i, c, old_before(config)) for i, c in enumerate(result.selected, start=1)]
 
     def _targets(self, kb: dict[str, Any], config: KnowledgeBaseConfig, trace: Trace, reader: Reader) -> list[Target]:
@@ -602,6 +607,10 @@ class Agent:
             else:  # broaden: more candidates, every group; what the person limited it to still holds
                 candidates, routed = candidates * 2, targets
 
+        if config.context.follow_references and confident:
+            result.selected += await self._follow_references(
+                question, result.selected, targets, reranker, filters, memo, trace
+            )
         if calculation:
             yield {"type": "status", "stage": "calculate"}
             if calculated := await calculation:
@@ -746,6 +755,65 @@ class Agent:
         if found:
             trace.decide("the question names " + ", ".join(uri for t in found for uri in t.only or ()))
         return found
+
+    async def _follow_references(
+        self,
+        question: str,
+        selected: list[Candidate],
+        targets: list[Target],
+        reranker: Reranker | None,
+        filters: dict[str, Any] | None,
+        memo: dict[tuple[str, ...], list[list[float] | None]],
+        trace: Trace,
+    ) -> list[Candidate]:
+        """The best passage of each document that a found passage refers to: "see the travel policy".
+
+        Such a passage often shares no words with the question, so no search for the question would find it."""
+
+        def find() -> list[tuple[Target, str, str]]:
+            found: dict[tuple[str, str], tuple[Target, str, str]] = {}
+            for target in targets:
+                mine = [c for c in selected if len(targets) == 1 or c.payload.get("group") == target.name]
+                if not mine:
+                    continue
+                # shortcut: reads every document's title per question; keep titles in memory past ~20,000 documents.
+                reports = self.db.document_reports(target.collection)
+                known = {c.payload.get("document_uri") for c in selected}
+                for candidate in mine:
+                    for uri, sentence in scope_of.referred(candidate.text, reports, target.hidden):
+                        if uri not in known and (target.only is None or uri in target.only):
+                            found.setdefault((target.kb_id, uri), (target, uri, sentence))
+            return list(found.values())[:MAX_REFERENCES]
+
+        added: list[Candidate] = []
+        references = await asyncio.to_thread(find)
+        with trace.span("references", found=len(references)) if references else contextlib.nullcontext():
+            for target, uri, sentence in references:
+                # The sentence says what to look for there ("class C, as listed in the hardware catalogue").
+                query = f"{question} {sentence}"
+                config = target.config.model_copy(
+                    update={"rerank": target.config.rerank.model_copy(update={"min_relevance": 0.0, "top_n": 1})}
+                )
+                vector = (await self._embed(config, [query], memo))[0] if config.retrieval.mode != "keyword" else None
+                read = await retrieve(
+                    query,
+                    vector,
+                    collection=target.collection,
+                    config=config,
+                    index=self.index,
+                    reranker=reranker,
+                    filters=_within(filters, [uri]),
+                    candidates=config.retrieval.candidates,
+                    hidden=target.hidden,
+                )
+                used = sum(estimate_tokens(c.text) for c in (*selected, *added))
+                for candidate in read.selected:
+                    if used + estimate_tokens(candidate.text) <= config.context.token_budget:
+                        if len(targets) > 1:
+                            candidate.payload = {**candidate.payload, "group": target.name}
+                        added.append(candidate)
+                        trace.decide(f"followed a reference to {uri}")
+        return added
 
     async def _retrieve_all(
         self,
