@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { AppIcon } from "../../components/Layout";
-import { Button, EmptyState, ErrorNote, Field, Skeleton } from "../../components/ui";
+import { Button, buttonClass, cn, EmptyState, ErrorNote, Field, Skeleton } from "../../components/ui";
 import { api, type Me, type Role, SIGNED_OUT, setApiKey } from "../../lib/api";
 
 const RANK: Record<Role, number> = { viewer: 0, editor: 1, owner: 2 };
@@ -38,11 +38,25 @@ function useSignedIn() {
   };
 }
 
+/** Why a sign-in service's answer was refused; the codes are the server's (sso.SsoError). */
+const REFUSED: Record<string, string> = {
+  uninvited: "You don't have access to this Archie yet. Ask an owner to add your work email.",
+  unverified: "That account has no confirmed work email, so Archie can't tell who you are. Try another account.",
+  mismatch: "This email belongs to someone else's account here. Ask an owner for help.",
+  disabled: "Your access was turned off. Ask an owner if that's a mistake.",
+  expired: "That sign-in took too long or was started elsewhere. Try again.",
+  cancelled: "Sign-in was cancelled.",
+  unreachable: "The sign-in service didn't answer. Try again shortly, or tell an owner.",
+  refused: "The sign-in service's answer couldn't be confirmed. Try again, or tell an owner.",
+};
+
 function SignInPage({ accounts, keyRequired }: { accounts: boolean; keyRequired: boolean }) {
   const signedIn = useSignedIn();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const signIn = useMutation({ mutationFn: () => api.signIn(email, password), onSuccess: signedIn });
+  const services = useQuery({ queryKey: ["sign-in-choices"], queryFn: api.signInChoices, enabled: accounts });
+  const refused = REFUSED[new URLSearchParams(window.location.search).get("sign-in") ?? ""];
 
   if (!accounts && !keyRequired) {
     // No accounts and no key: an install that only its own machine and network may use until it gets an owner.
@@ -83,6 +97,25 @@ function SignInPage({ accounts, keyRequired }: { accounts: boolean; keyRequired:
   }
   return (
     <Card title="Sign in to Archie">
+      {refused && !signIn.error && (
+        <div className="mt-5 text-left">
+          <ErrorNote error={new Error(refused)} />
+        </div>
+      )}
+      {services.data && services.data.length > 0 && (
+        <div className="mt-7 space-y-2">
+          {services.data.map((service) => (
+            <a
+              key={service.id}
+              href={`/api/auth/sso/${service.id}`}
+              className={cn(buttonClass("secondary", "lg"), "w-full")}
+            >
+              Continue with {service.name}
+            </a>
+          ))}
+          <p className="pt-3 text-sm text-slate">or use your password</p>
+        </div>
+      )}
       <form
         className="mt-7 space-y-4"
         onSubmit={(event: FormEvent) => {

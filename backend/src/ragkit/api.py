@@ -25,11 +25,11 @@ from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
-from ragkit import __version__, connections, otel
+from ragkit import __version__, connections, otel, sso
 from ragkit.accounts import (
     INVITE_DAYS,
     KEY_PREFIX,
@@ -98,6 +98,7 @@ access_logger = logging.getLogger("ragkit.access")
 
 NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9 _.-]{0,79}$"
 SESSION_COOKIE = "archie_session"
+SSO_COOKIE = "archie_sso"
 # Checked when an email is unknown, so a wrong email takes as long as a wrong password.
 _DUMMY_HASH = hash_password("not-a-real-password")
 # Asking questions is not an administrative change, so it stays out of the audit log.
@@ -118,6 +119,7 @@ class AppContext:
     builder: Builder
     metrics: Metrics
     pages: PageRenderer
+    services: sso.SignInServices
     worker_task: asyncio.Task[None] | None = None
     worker_stop: asyncio.Event = field(default_factory=asyncio.Event)
 
@@ -161,6 +163,15 @@ class SignInBody(BaseModel):
 
 class OwnerBody(SignInBody):
     name: str = Field(default="", max_length=80)
+
+
+class SignInServiceBody(BaseModel):
+    kind: Literal["google", "microsoft", "okta", "other"]
+    address: str = Field(default="", max_length=300)  # the tenant ID or the service's address; Google needs none
+    client_id: str = Field(min_length=1, max_length=300)
+    client_secret: str = Field(min_length=1, max_length=1000)
+    app_url: str = Field(pattern=r"^https?://[^/?#\s]+$", max_length=300)  # where people open Archie
+    domains: list[Annotated[str, Field(pattern=r"^[a-z0-9-]+(\.[a-z0-9-]+)+$")]] = Field([], max_length=20)
 
 
 class JoinBody(BaseModel):
@@ -268,6 +279,7 @@ def create_app(
             providers=registry,
             metrics=metrics,
             pages=PageRenderer(settings.parse_memory_mb),
+            services=sso.SignInServices(settings),
             agent=Agent(db, index, registry, AnswerCache(db), observer=observe),
             builder=Builder(db, index, registry, settings),
         )
@@ -454,7 +466,10 @@ def create_app(
             "role": identity.role if identity else None,
             "via": None if identity is None else "account" if user else "key" if identity.name == "API key" else "open",
             "key_required": bool(context.settings.api_key),
-            "user": {key: user[key] for key in ("id", "email", "name")} if user else None,
+            "user": {key: user[key] for key in ("id", "email", "name")}
+            | {"has_password": context.db.user_login(user["email"]) is not None}
+            if user
+            else None,
         }
 
     @app.get("/api/auth/me")
@@ -493,6 +508,62 @@ def create_app(
         context.db.audit(email, "signed in", user["id"], 200)
         request.state.identity = Identity(email, context.db.get_user(user["id"])["role"], user["id"])  # type: ignore[index]
         return me(context, request)
+
+    @app.get("/api/auth/sso")
+    async def sso_choices(context: Ctx) -> list[dict[str, Any]]:
+        """The buttons on the sign-in page."""
+        return [{"id": s["id"], "name": sso.LABELS[s["kind"]]} for s in context.db.list_sign_in_services()]
+
+    def sign_in_service(context: AppContext, service_id: str) -> dict[str, Any]:
+        found = next((s for s in context.db.list_sign_in_services() if s["id"] == service_id), None)
+        if found is None:
+            raise sso.SsoError("expired", "this sign-in service was removed")
+        return found
+
+    def back_to_sign_in(context: AppContext, exc: sso.SsoError) -> RedirectResponse:
+        logger.warning("single sign-on: %s (%s)", exc.code, exc)
+        response = RedirectResponse(f"/?sign-in={exc.code}", status_code=303)
+        response.delete_cookie(SSO_COOKIE, path="/api/auth/sso")
+        return response
+
+    @app.get("/api/auth/sso/callback")
+    async def sso_finish(
+        request: Request, context: Ctx, code: str = "", state: str = "", error: str = ""
+    ) -> RedirectResponse:
+        try:
+            flow = context.services.flow(request.cookies.get(SSO_COOKIE), state)
+            if error or not code:
+                raise sso.SsoError("cancelled", error[:100])
+            service = sign_in_service(context, flow["service"])
+            claims = await context.services.finish(service, flow, code)
+            user = await asyncio.to_thread(sso.person_for, context.db, service, claims)
+        except sso.SsoError as exc:
+            if exc.code not in ("expired", "cancelled"):
+                context.db.audit(str(exc)[:200], f"single sign-on refused: {exc.code}", None, 401)
+            return back_to_sign_in(context, exc)
+        response = RedirectResponse("/", status_code=303)
+        response.delete_cookie(SSO_COOKIE, path="/api/auth/sso")
+        sign_in(context, request, response, user["id"])
+        context.db.audit(user["email"], f"signed in with {sso.LABELS[service['kind']]}", user["id"], 200)
+        return response
+
+    @app.get("/api/auth/sso/{service_id}")
+    async def sso_start(service_id: str, request: Request, context: Ctx) -> RedirectResponse:
+        try:
+            address, flow = await context.services.start(sign_in_service(context, service_id))
+        except sso.SsoError as exc:
+            return back_to_sign_in(context, exc)
+        response = RedirectResponse(address, status_code=303)
+        response.set_cookie(
+            SSO_COOKIE,
+            flow,
+            max_age=sso.FLOW_SECONDS,
+            path="/api/auth/sso",
+            httponly=True,
+            samesite="lax",  # must come back with the redirect from the service
+            secure=request.url.scheme == "https",
+        )
+        return response
 
     @app.post("/api/auth/sign-out", status_code=204)
     async def sign_out(request: Request, response: Response, context: Ctx) -> None:
@@ -591,6 +662,40 @@ def create_app(
     async def remove_user(user_id: str, context: Ctx) -> None:
         keep_an_owner(context, user_or_404(context, user_id))
         context.db.delete_user(user_id)
+
+    # Sign-in services (owners only)
+
+    def public_service(service: dict[str, Any]) -> dict[str, Any]:
+        shown = ("id", "kind", "issuer", "client_id", "domains", "created_at")
+        return {key: service[key] for key in shown} | {"name": sso.LABELS[service["kind"]]}
+
+    @app.get("/api/sign-in-services")
+    async def sign_in_services(context: Ctx) -> list[dict[str, Any]]:
+        return [public_service(service) for service in context.db.list_sign_in_services()]
+
+    @app.post("/api/sign-in-services", status_code=201)
+    async def add_sign_in_service(body: SignInServiceBody, context: Ctx) -> dict[str, Any]:
+        if not context.db.owner_count():
+            raise HTTPException(409, "Create the owner account first, so someone can always sign in with a password.")
+        try:
+            issuer = sso.issuer_for(body.kind, body.address)
+            await context.services.discover(issuer)  # a mistyped address fails here, not at someone's first sign-in
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except sso.SsoError as exc:
+            raise HTTPException(422, f"That sign-in service didn't answer as expected: {exc}.") from exc
+        if any(service["issuer"] == issuer for service in context.db.list_sign_in_services()):
+            raise HTTPException(409, "This sign-in service is already set up; remove it first to change it.")
+        secret = connections.encrypt(context.settings, body.client_secret.strip())
+        service_id = context.db.create_sign_in_service(
+            body.kind, issuer, body.client_id.strip(), secret, body.app_url, body.domains
+        )
+        return public_service(sign_in_service(context, service_id))
+
+    @app.delete("/api/sign-in-services/{service_id}", status_code=204)
+    async def remove_sign_in_service(service_id: str, context: Ctx) -> None:
+        if not context.db.delete_sign_in_service(service_id):
+            raise HTTPException(404, "sign-in service not found")
 
     @app.get("/api/audit")
     async def audit(context: Ctx, limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:

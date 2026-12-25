@@ -19,6 +19,7 @@ import { type AuditEntry, api, type Person, type Role } from "../../lib/api";
 import { relativeTime } from "../../lib/format";
 import { CopyField } from "../chat/ShareSheet";
 import { can, useMe } from "./auth";
+import { SignInServices } from "./SignInServices";
 
 export const ROLE_LABELS: Record<Role, string> = { viewer: "Can ask", editor: "Can edit", owner: "Owner" };
 
@@ -36,6 +37,8 @@ const ACTIONS: Record<string, string> = {
   "POST /api/users/{user_id}/invite": "made a new sign-in link",
   "PATCH /api/users/{user_id}": "changed someone's access",
   "DELETE /api/users/{user_id}": "removed someone",
+  "POST /api/sign-in-services": "added a sign-in service",
+  "DELETE /api/sign-in-services/{service_id}": "removed a sign-in service",
   "POST /api/keys": "made an API key",
   "DELETE /api/keys/{key_id}": "revoked an API key",
   "POST /api/connections": "added a model provider",
@@ -305,6 +308,7 @@ export function PeoplePage() {
             ))
           )}
         </Group>
+        <SignInServices />
         <Group
           title="Recent changes"
           footer="Every change to chatbots and people, newest first. Questions aren't listed here."

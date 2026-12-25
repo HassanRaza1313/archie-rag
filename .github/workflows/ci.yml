@@ -167,6 +167,7 @@ jobs:
           curl -fsSI http://127.0.0.1:8080/ | grep -qi "content-security-policy: .*frame-ancestors 'none'"
           curl -fsSI http://127.0.0.1:8080/share/secret-token | grep -qi "frame-ancestors \*"
           curl -fsS -o /dev/null http://127.0.0.1:8080/invite/secret-token
+          curl -sS -o /dev/null "http://127.0.0.1:8080/api/auth/sso/callback?code=secret-token&state=x"
           ! docker logs ui 2>&1 | grep -q secret-token
           docker logs ui 2>&1 | grep -q "/share/\[token\]"
       - name: The API image has no critical vulnerability with a fix

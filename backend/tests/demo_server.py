@@ -19,6 +19,7 @@ import uvicorn
 from ragkit.api import create_app
 from ragkit.settings import Settings
 from tests.conftest import SAMPLE_DIR, FakeRegistry, default_script
+from tests.fake_idp import FakeIdp
 from tests.pdf_factory import PdfPage, write_pdf
 
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
@@ -66,7 +67,12 @@ def main(port: int) -> None:
         providers = FakeRegistry()
         providers.provider.script = _reply
         app = create_app(settings, providers=providers, in_process_worker=True)  # type: ignore[arg-type]
-        uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+        people = {
+            "ada": {"name": "Ada Colleague", "email": "ada@example.com", "email_verified": True},
+            "sam": {"name": "Sam Stranger", "email": "sam@elsewhere.example", "email_verified": True},
+        }
+        with FakeIdp(port + 1, people):  # a sign-in service to connect, one port up
+            uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 
 if __name__ == "__main__":

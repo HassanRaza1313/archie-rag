@@ -140,11 +140,13 @@ function AccountGroup() {
           </div>
         </form>
       ) : (
-        <Row label="Password">
-          <Button size="sm" onClick={() => setChanging(true)}>
-            Change…
-          </Button>
-        </Row>
+        user.has_password && (
+          <Row label="Password">
+            <Button size="sm" onClick={() => setChanging(true)}>
+              Change…
+            </Button>
+          </Row>
+        )
       )}
     </Group>
   );

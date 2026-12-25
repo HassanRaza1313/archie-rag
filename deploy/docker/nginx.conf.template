@@ -9,6 +9,7 @@ map $http_x_forwarded_proto $forwarded_proto {
 # Share links and invitations carry their credential in the path: keep it out of the access log.
 map $request_uri $loggable_uri {
     ~^(?<head>/(?:api/(?:auth/)?)?(?:share|invite)/)[^/?]+(?<tail>.*)$ $head[token]$tail;
+    ~^/api/auth/sso/callback /api/auth/sso/callback;  # its query holds a one-time sign-in code
     default $request_uri;
 }
 log_format redacted '$remote_addr [$time_local] "$request_method $loggable_uri $server_protocol" $status '
