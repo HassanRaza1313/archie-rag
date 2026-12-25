@@ -41,7 +41,7 @@ from ragkit.settings import Settings
 from ragkit.sources import DocumentRef, SourceError, discover
 from ragkit.storage import MEMORY_TTL_S, RATE_WINDOW_MAX_S, TERMINAL_JOB_STATES, Database, JobConflictError
 from ragkit.telemetry import request_id_var
-from ragkit.textutil import bm25_document_vector, bm25_query_vector
+from ragkit.textutil import beyond_latin, bm25_document_vector, bm25_query_vector, looks_english
 
 logger = logging.getLogger(__name__)
 
@@ -277,9 +277,20 @@ class Builder:
             raise BuildFailedError("no chunks were indexed; check the failures and the parsing settings")
         hits = None if empty else await self._smoke_test(collection, config)
         claim_check = None
-        if config.agent.verification == "claims":  # fetch the model now, so the first answer is not kept waiting
+        # Use the small models once now, on a text of these documents, so no first answer waits for a download.
+        payloads = [] if empty else await asyncio.to_thread(self.index.sample_payloads, collection, 500)
+        texts = [str(payload.get("text", ""))[:500] for payload in payloads]
+        sample = next(filter(beyond_latin, texts), "ready")
+        if config.rerank.enabled:
             try:
-                await asyncio.to_thread(self.providers.claim_checker)
+                if ranker := await asyncio.to_thread(self.providers.reranker, config.rerank.model):
+                    await asyncio.to_thread(ranker.score, sample, [sample])
+            except Exception as exc:
+                logger.warning("the ranking model is unavailable, answers use search scores: %s", exc)
+        if config.agent.verification == "claims":
+            try:
+                checker = await asyncio.to_thread(self.providers.claim_checker)
+                await asyncio.to_thread(checker.entailment, [(sample, sample)])
                 claim_check = "ready"
             except Exception as exc:
                 claim_check = f"unavailable, answers fall back to the citation check ({type(exc).__name__})"
@@ -507,6 +518,7 @@ class Builder:
             "flagged": sum(bool(chunk.flagged) for chunk in chunks),
             "quality": quality,
             "title": parsed.title,
+            "english": _is_english(kept),
             "kind": description.kind if description else None,
             "summary": description.summary if description else None,
         }
@@ -599,6 +611,12 @@ class Builder:
             )
             found += bool(dense or keyword)
         return found
+
+
+def _is_english(chunks: list[Chunk]) -> bool | None:
+    """Whether the running text is English; None when there is too little to tell."""
+    text = " ".join(chunk.text for chunk in chunks if chunk.content_type == "text")[:20_000]
+    return looks_english(text) if len(text) >= 200 or beyond_latin(text) else None
 
 
 PIPELINE_STAGES = ("parse", "chunk", "enrich", "embed", "index")

@@ -12,7 +12,8 @@ import contextlib
 import json
 import math
 import re
-from collections.abc import AsyncIterator, Iterator
+import threading
+from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol
@@ -23,6 +24,7 @@ import httpx
 from ragkit import connections
 from ragkit.settings import Settings
 from ragkit.telemetry import request_id_var
+from ragkit.textutil import beyond_latin
 
 if TYPE_CHECKING:
     from ragkit.claims import Entailment
@@ -359,10 +361,36 @@ class FastEmbedReranker:
             from fastembed.rerank.cross_encoder import TextCrossEncoder
         except ImportError as exc:
             raise ProviderError("reranking needs the 'rerank' extra: pip install 'ragkit[rerank]'") from exc
+        if model == MULTILINGUAL_RERANKER and model not in {
+            m["model"] for m in TextCrossEncoder.list_supported_models()
+        }:
+            from fastembed.common.model_description import ModelSource
+
+            TextCrossEncoder.add_custom_model(
+                model, ModelSource(hf=model), model_file="onnx/model_quint8_avx2.onnx", license="apache-2.0"
+            )
         self._encoder = TextCrossEncoder(model_name=model, cache_dir=str(cache_dir) if cache_dir else None)
 
     def score(self, query: str, texts: list[str]) -> list[float]:
         return [_sigmoid(logit) for logit in self._encoder.rerank(query, texts)]
+
+
+# The default ranker calls every passage in another script a perfect match, so nothing would ever be declined. This one
+# reads 14 languages (Apache 2.0, 119 MB) and needs about 1.5 times as long, so it is only used where it matters.
+MULTILINGUAL_RERANKER = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
+_ENGLISH_RERANKERS = ("Xenova/ms-marco-", "jinaai/jina-reranker-v1-")
+
+
+class ByScriptReranker:
+    """An English ranker that hands questions about documents in other scripts to a multilingual one."""
+
+    def __init__(self, english: Reranker, multilingual: Callable[[], Reranker]) -> None:
+        self._english, self._multilingual = english, multilingual
+
+    def score(self, query: str, texts: list[str]) -> list[float]:
+        # One model scores them all: scores of two models can't be compared.
+        other = any(beyond_latin(text) for text in (query, *texts))
+        return (self._multilingual() if other else self._english).score(query, texts)
 
 
 def _sigmoid(value: float) -> float:
@@ -391,6 +419,7 @@ class ProviderRegistry:
             "fastembed": FastEmbedProvider(settings.model_cache_dir),
         }
         self._rerankers: dict[str, Reranker] = {}
+        self._loading = threading.Lock()
 
     def get(self, name: str) -> ModelProvider:
         if name not in self._providers:
@@ -418,8 +447,17 @@ class ProviderRegistry:
         if self.settings.rerank_provider == "none":
             return None
         if model not in self._rerankers:
-            self._rerankers[model] = FastEmbedReranker(model, self.settings.model_cache_dir)
+            ranker: Reranker = FastEmbedReranker(model, self.settings.model_cache_dir)
+            if model.startswith(_ENGLISH_RERANKERS):
+                ranker = ByScriptReranker(ranker, lambda: self._loaded_reranker(MULTILINGUAL_RERANKER))
+            self._rerankers[model] = ranker
         return self._rerankers[model]
+
+    def _loaded_reranker(self, model: str) -> Reranker:
+        with self._loading:  # questions arrive together, and one download is enough
+            if model not in self._rerankers:
+                self._rerankers[model] = FastEmbedReranker(model, self.settings.model_cache_dir)
+            return self._rerankers[model]
 
     def claim_checker(self) -> Entailment:
         from ragkit import claims

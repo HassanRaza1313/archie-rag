@@ -37,15 +37,15 @@ from ragkit.retrieval import Candidate, RetrievalResult, deduplicate, fit_budget
 from ragkit.router import Profile, profile_of, route
 from ragkit.storage import MEMORY_TTL_S, MEMORY_TURNS_KEPT, Database
 from ragkit.telemetry import REQUEST_LOGGER, Trace
-from ragkit.textutil import estimate_tokens, split_sentences
+from ragkit.textutil import estimate_tokens, looks_english, split_sentences
 
 logger = logging.getLogger(__name__)
 
 Event = dict[str, Any]
 PROFILE_SAMPLE = 2000  # passages per group the router learns its vocabulary from
 
-CONDENSE_PROMPT = """Rewrite the follow-up question as a standalone question, using the conversation for context.
-Reply with the question only.
+CONDENSE_PROMPT = """Rewrite the follow-up question as a standalone question in its own language, using the conversation
+for context. Reply with the question only. If it already stands alone, repeat it unchanged.
 
 Conversation:
 {history}
@@ -463,7 +463,8 @@ class Agent:
         question = request.query.strip()
 
         condensed = False
-        if history and is_referential(question):
+        # Which words point back is only known for English, so any other question is read with the conversation.
+        if history and (is_referential(question) or not looks_english(question)):
             yield {"type": "status", "stage": "condense"}
             with trace.span("condense"):
                 transcript = "\n".join(f"User: {q}\nAssistant: {a[:600]}" for q, a in history)

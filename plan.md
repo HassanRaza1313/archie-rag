@@ -213,7 +213,7 @@ server-side sessions, an audit log). Single sign-on
 | | D2 Audio and video through local transcription (faster-whisper), timestamps cited like pages | Meetings, calls, lectures |
 | | D3 CSV, JSON, email (.eml, .msg), EPUB, RTF, OpenDocument | Everyday formats |
 | | D4 Release image ships the layout reader, so Office files are never skipped | The welcome screen promises them |
-| E Parity with RAGFlow | E1 MCP server (done); E2 connectors with incremental sync (S3, Drive, SharePoint, sitemap, Confluence, Notion); E3 auto metadata and filters (done); E4 document summaries and page index (done); E5 graph and tree (deferred); E6 multilingual | See the RAGFlow comparison |
+| E Parity with RAGFlow | E1 MCP server (done); E2 connectors with incremental sync (S3, Drive, SharePoint, sitemap, Confluence, Notion); E3 auto metadata and filters (done); E4 document summaries and page index (done); E5 graph and tree (deferred); E6 multilingual (done) | See the RAGFlow comparison |
 
 Order: A1, A3, A4 with C1 and C2 first (they make Archie something a client can run and hand out), then D1 and D2,
 then B1 and B2, then E.

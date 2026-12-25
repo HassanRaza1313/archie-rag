@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import statistics
 from dataclasses import dataclass
 from typing import Any
@@ -28,6 +29,8 @@ from ragkit.textutil import (
     shingles,
     split_sentences,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -239,8 +242,13 @@ async def retrieve(
     fused = fuse_dbsf(pool) if config.fusion.method == "dbsf" else fuse_rrf(pool, config.fusion.rrf_k)
     funnel = {"dense": len(dense), "keyword": len(keyword), "fused": len(fused)}
 
+    scores = None
     if config.rerank.enabled and reranker is not None and fused:
-        scores = await asyncio.to_thread(reranker.score, query, [c.text for c in fused])
+        try:
+            scores = await asyncio.to_thread(reranker.score, query, [c.text for c in fused])
+        except Exception as exc:  # a model that can't be downloaded must not stop answers
+            logger.warning("ranking failed, using search scores: %s", exc)
+    if scores is not None:
         for candidate, score in zip(fused, scores, strict=True):
             candidate.relevance = score
         ranked = sorted(fused, key=lambda c: c.relevance, reverse=True)

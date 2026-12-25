@@ -296,6 +296,13 @@ missing model, with a note in the trace. Three sentences take about 0.1 s on a l
 paraphrase that needs inference, so a flag means "check this", not "false"; `on_verify_fail: abstain` replaces an
 answer only when most of it is unbacked.
 
+**Other scripts.** `bench/languages.py` compares models in nine languages. In non-Latin scripts the default ranker
+gave every passage 1.00, so nothing was ever declined, and the claim model rejected true Arabic and Hindi sentences.
+`ByScriptReranker` and `claims.ByScript` therefore pass such texts to mMARCO MiniLM-L12 (Apache 2.0, int8, 119 MB,
+about 1.5 times slower) and multilingual MiniLMv2-L6-XNLI (MIT, 428 MB), which got every case right. The build uses each
+model once on a sample of the documents, so the downloads happen there. Keyword search splits Chinese, Japanese and Thai
+into overlapping pairs of characters.
+
 ### 6.7 Golden sets drafted for you (`evaluation.py`)
 Each chatbot keeps one golden set on the server (the Quality page saves edits as you type), and the last 20 runs
 with what triggered each one.

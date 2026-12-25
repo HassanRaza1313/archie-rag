@@ -65,7 +65,7 @@ from ragkit.config import (
     preset_config,
 )
 from ragkit.connectors import ACCOUNT_KINDS, CONNECTORS, Account, ConnectorError
-from ragkit.enrichment import SUMMARY_ORDINAL, Enrichment
+from ragkit.enrichment import SUMMARY_ORDINAL, Enrichment, requested
 from ragkit.evaluation import GoldenItem, draft, evaluate, rerun
 from ragkit.formats import IMAGE_TYPES, MEDIA_TYPES
 from ragkit.gateway import add_gateway
@@ -112,6 +112,7 @@ _NOT_AUDITED = re.compile(
     r"POST /api/kbs/[^/]+/(chat|eval|configs/validate)|DELETE /api/kbs/[^/]+/sessions/[^/]+"
     r"|POST /v1/chat/completions|[A-Z]+ /mcp"
 )
+ENGLISH_EMBEDDING = ("nomic-embed-text", "bge-small-en", "bge-base-en", "bge-large-en", "all-minilm", "mxbai-embed")
 LOCAL_EMBEDDING = ("fastembed", "BAAI/bge-small-en-v1.5")  # runs inside Archie: no model server needed
 
 
@@ -1553,7 +1554,20 @@ async def _validate(context: AppContext, kb: dict[str, Any], config: KnowledgeBa
             warnings.append(
                 {"stage": "parsing", "msg": f"{count} {what} will be skipped: install the '{extra}' extra."}
             )
-    if config.enrichment.enabled:
+    if any(name in config.embedding.model.lower() for name in ENGLISH_EMBEDDING) and kb.get("active_collection"):
+        reports = await asyncio.to_thread(context.db.document_reports, kb["active_collection"])
+        known = [row["report"]["english"] for row in reports if row["report"].get("english") is not None]
+        if known.count(False) * 2 > len(known):
+            warnings.append(
+                {
+                    "stage": "embedding",
+                    "msg": f"Most of these documents aren't in English, which {config.embedding.model} mainly knows. "
+                    "A multilingual search model such as bge-m3 (Ollama) finds more.",
+                }
+            )
+    if config.enrichment.documents:
+        warnings.append({"stage": "enrichment", "msg": "Describing documents makes one model call per document."})
+    if requested(config.enrichment):
         stats = context.db.collection_stats(kb["active_collection"]) if kb.get("active_collection") else {}
         estimate = f" (about {stats['chunks']} for the last build)" if stats.get("chunks") else ""
         warnings.append(
